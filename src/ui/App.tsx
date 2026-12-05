@@ -11,6 +11,7 @@ import { getSettings, listRoutes, requestPersistentStorage } from '../data/repos
 import { Toast } from './common/Toast';
 import { todayIso } from './dates';
 import { CreateRoute } from './screens/CreateRoute/CreateRoute';
+import { CopyStops } from './screens/CopyStops/CopyStops';
 import { Drawer } from './screens/Drawer/Drawer';
 import { RouteScreen } from './screens/RouteScreen/RouteScreen';
 import { StopDetail } from './screens/StopDetail/StopDetail';
@@ -136,7 +137,23 @@ export default function App() {
       {screen?.name === 'stats' && (
         <Stats month={today.slice(0, 7)} currentMonth={today.slice(0, 7)} today={today} onOpenRoute={openRoute} onClose={closeScreen} />
       )}
-      {screen?.name === 'createRoute' && <CreateRoute today={today} onCreated={openRoute} onClose={closeScreen} />}
+      {screen?.name === 'createRoute' && (
+        <CreateRoute
+          today={today}
+          onCreated={(id, { copyStops }) => {
+            setCurrentRouteId(id);
+            setScreen(copyStops ? { name: 'copyStops', params: { routeId: id, fromCreate: '1' } } : null);
+          }}
+          onClose={closeScreen}
+        />
+      )}
+      {screen?.name === 'copyStops' && screen.params?.routeId && (
+        <CopyStops
+          targetRouteId={screen.params.routeId}
+          fromCreate={!!screen.params.fromCreate}
+          onDone={() => openRoute(screen.params!.routeId)}
+        />
+      )}
 
       {screen?.name === 'stopDetail' && screen.params?.stopId && (
         <StopDetail

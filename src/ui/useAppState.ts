@@ -5,6 +5,7 @@ import type { Snap } from './sheet/BottomSheet';
 export type ScreenName =
   | 'drawer'
   | 'createRoute'
+  | 'copyStops'
   | 'settings'
   | 'routeDetails'
   | 'stopDetail'

@@ -1,7 +1,21 @@
 .date-options { display: grid; gap: 8px; padding: 0 16px; }
 .date-option {
-  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px;
-  background: var(--surface); border: 1px solid var(--line);
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); font-size: var(--t-md);
 }
-.date-option input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+.date-option-icon { color: var(--muted); }
+.date-option .grow, .quick-option .grow { flex: 1; min-width: 0; }
+.date-option input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
 .date-option:has(input:checked) { border-color: var(--accent); }
+.date-option:has(input:checked) .date-option-icon { color: var(--accent-text); }
+.date-custom { padding-top: var(--s-3); }
+
+.quick-option {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; margin: 0 16px; padding: 12px 14px;
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--line); cursor: pointer;
+}
+.quick-option:has(input:checked) { border-color: var(--accent); }
+.quick-option-icon { color: var(--accent-text); }
+.quick-option-title { display: block; font-size: var(--t-md); font-weight: 500; line-height: 1.3; }
+.quick-option-sub { display: block; font-size: var(--t-sm); color: var(--muted); }
+.quick-option input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent); }

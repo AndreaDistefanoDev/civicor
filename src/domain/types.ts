@@ -42,6 +42,8 @@ export interface Stop {
   failReason?: FailReason;
   /** Tentativo di consegna fallito: 1° o 2°. */
   attempt?: 1 | 2;
+  /** Tentativi già falliti in un percorso precedente, se la fermata è stata riportata da lì. */
+  previousAttempts?: number;
   /** Telefono del destinatario, solo cifre (es. 3331234567). */
   phone?: string;
   createdAt: number;

@@ -125,3 +125,11 @@ it('elenco durante il giro: spunta verde nell\'ID delle fatte e pulsante per sco
   await userEvent.click(screen.getByRole('button', { name: 'Scorri alla fermata attuale' }));
   expect(scrolled.some((t) => t.includes('Via Seconda, 2'))).toBe(true);
 });
+
+it('una fermata riportata da un giro con un tentativo fallito propone già il 2° tentativo', async () => {
+  await db.stops.update('a', { previousAttempts: 1 });
+  renderScreen(routeId);
+  await userEvent.click(await screen.findByRole('button', { name: 'Non riuscita' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Perché non è riuscita?' });
+  expect(within(sheet).getByRole('button', { name: '2° tentativo' })).toHaveAttribute('aria-pressed', 'true');
+});

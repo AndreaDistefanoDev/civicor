@@ -107,3 +107,19 @@ it('percorso confermato: "Condividi percorso" e "Carica veicolo"', async () => {
   expect(share).toHaveBeenCalledWith({ title: 'Lunedì', text: 'Lunedì · fine giro 18:29\n1. 08:10 Via Prima, 1, Ragusa' });
   delete (navigator as { share?: unknown }).share;
 });
+
+it('percorso vuoto: se ci sono percorsi passati offre di copiarne le fermate', async () => {
+  const past = await createRoute({ date: '2026-10-19' });
+  await putStop(makeStop({ id: 'p1', routeId: past.id, outcome: 'failed' }));
+  const route = await createRoute({ date: '2026-10-20' });
+  const app = renderScreen(route.id);
+  await userEvent.click(await screen.findByRole('button', { name: 'Copia le fermate da un percorso precedente' }));
+  expect(app.openScreen).toHaveBeenCalledWith('copyStops', { routeId: route.id });
+});
+
+it('percorso vuoto senza percorsi passati: niente copia', async () => {
+  const route = await createRoute({ date: '2026-10-20' });
+  renderScreen(route.id);
+  await screen.findByText('Aggiungi le prime fermate e inizia a creare un percorso');
+  expect(screen.queryByRole('button', { name: 'Copia le fermate da un percorso precedente' })).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, Flag, House, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, type LucideIcon } from 'lucide-react';
+import { Coffee, CopyPlus, Flag, House, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { applyAddedStops, discardAddedStops } from '../../../data/addedStops';
 import { nextStop } from '../../../data/outcomes';
@@ -19,6 +19,7 @@ import { useAppState } from '../../useAppState';
 import { Guidance } from './Guidance';
 import { OptimizingModal } from './OptimizingModal';
 import { RouteMenu } from './RouteMenu';
+import { listSourceRoutes } from '../../../data/copyStops';
 import { SearchBar } from './SearchBar';
 import { StopList } from './StopList';
 import './RouteScreen.css';
@@ -76,6 +77,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   const app = useAppState();
   const route = useLiveQuery(() => getRoute(props.routeId), [props.routeId]);
   const stops = useLiveQuery(() => listStops(props.routeId), [props.routeId]);
+  const hasPastStops = useLiveQuery(async () => (await listSourceRoutes(props.routeId)).length > 0, [props.routeId]);
   const stopTypes = useLiveQuery(listStopTypes, []);
   const [step, setStep] = useState<OptimizeStep | null>(null);
   const settings = useLiveQuery(getSettings, []);
@@ -115,6 +117,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
     if (outcome.kind === 'error') app.showToast(outcome.message);
   };
   const openDetails = () => app.openScreen('routeDetails', { routeId: route.id });
+  const copyStops = () => app.openScreen('copyStops', { routeId: route.id });
   // Condividi: con il foglio di condivisione dell'iPhone (WhatsApp, Messaggi…); altrimenti copia il testo.
   const share = async () => {
     const text = routeShareText(route.name, route.totals?.endTime, stops);
@@ -165,6 +168,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
             <RouteMenu
               status={route.status}
               onRouteDetails={openDetails}
+              onCopyStops={copyStops}
               onSkip={() => void skipOptimization(route.id)}
               onReoptimize={optimize}
               onResetIds={() => void resetDisplayIds(route.id)}
@@ -219,6 +223,12 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
                 Voce
               </button>
             </div>
+            {hasPastStops && (
+              <button className="link-btn route-empty-copy" onClick={copyStops}>
+                <CopyPlus size={18} aria-hidden="true" />
+                Copia le fermate da un percorso precedente
+              </button>
+            )}
           </div>
         )}
 

@@ -90,7 +90,14 @@ export function StopCard(props: {
           <Navigation size={22} aria-hidden="true" />
           Naviga
         </button>
-        <button className="action-tile" onClick={() => setSheet('fail')}>
+        <button
+          className="action-tile"
+          onClick={() => {
+            // Già fallita in un giro precedente: questo è il 2° tentativo.
+            setAttempt(stop.previousAttempts ? 2 : 1);
+            setSheet('fail');
+          }}
+        >
           <PackageX size={22} aria-hidden="true" />
           Non riuscita
         </button>
