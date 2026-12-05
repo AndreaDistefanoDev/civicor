@@ -64,6 +64,7 @@ async function buildContext(routeId: string, deps: OptimizeDeps): Promise<Contex
       order: s.order,
       serviceSec: Math.round(s.serviceMinutes * 60),
       windows: s.timeWindows.map((w) => [hhmmToSec(w.start), hhmmToSec(w.end)] as [number, number]),
+      zone: s.zone,
     })),
     break: brk ? { earliestSec: hhmmToSec(brk.earliest), latestSec: hhmmToSec(brk.latest), durationSec: brk.minutes * 60 } : undefined,
   };
@@ -145,6 +146,16 @@ export async function skipOptimization(routeId: string): Promise<void> {
   const stops = (await listStops(routeId)).sort((a, b) => a.originalIndex - b.originalIndex);
   await putStops(stops.map((s, pos) => ({ ...s, sequence: pos, eta: undefined })));
   await updateRoute(routeId, { status: 'optimized', polyline: undefined, totals: undefined });
+}
+
+/** Salva le zone disegnate sulla mappa: chi non è nell'elenco esce dalla sua zona. */
+export async function saveZones(routeId: string, zones: Record<string, number>): Promise<void> {
+  const stops = await listStops(routeId);
+  await putStops(stops.map((s) => ({ ...s, zone: zones[s.id] })));
+}
+
+export async function clearZones(routeId: string): Promise<void> {
+  await saveZones(routeId, {});
 }
 
 export async function resetDisplayIds(routeId: string): Promise<void> {

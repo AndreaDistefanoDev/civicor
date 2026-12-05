@@ -42,6 +42,8 @@ export interface Stop {
   failReason?: FailReason;
   /** Tentativo di consegna fallito: 1° o 2°. */
   attempt?: 1 | 2;
+  /** Zona disegnata sulla mappa con "Perfeziona" (1 = da fare per prima). */
+  zone?: number;
   /** Tentativi già falliti in un percorso precedente, se la fermata è stata riportata da lì. */
   previousAttempts?: number;
   /** Telefono del destinatario, solo cifre (es. 3331234567). */
@@ -108,6 +110,8 @@ export interface AppSettings {
   mapSatellite: boolean;
   /** Tiene lo schermo acceso mentre il giro è aperto. */
   keepAwake: boolean;
+  /** Spiegazione delle zone sulla mappa già vista. */
+  zonesTutorialSeen?: boolean;
   /** Ultima copia di sicurezza esportata (ms). */
   lastBackupAt?: number;
   defaultRouteSettings?: RouteSettings;

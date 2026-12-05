@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { stopMarker } from '../markers';
-import { FinishTime, LABELS_ZOOM, MapButtons, PIN_COLOR, PIN_COLOR_DARK, RAGUSA, drawOrder, fitPadding, type MapImplProps } from '../shared';
+import { LassoLayer } from '../LassoLayer';
+import { FinishTime, LABELS_ZOOM, MapButtons, PIN_COLOR, PIN_COLOR_DARK, RAGUSA, ZONE_COLOR, drawOrder, fitPadding, topOf, zoneLabel, type MapImplProps } from '../shared';
 import { loadGoogleMaps, removeAuthListener } from './loadGoogleMaps';
 
 // Map ID di prova fornito da Google: serve per i segnaposti personalizzati e per inclinare la mappa (3D).
@@ -17,6 +18,9 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
   const markers = useRef<Marker[]>([]);
   const extra = useRef<Marker[]>([]);
   const lines = useRef<google.maps.Polyline[]>([]);
+  const zoneShapes = useRef<Array<google.maps.Polygon | Marker>>([]);
+  /** Serve solo per convertire i pixel del dito in coordinate. */
+  const projector = useRef<google.maps.OverlayView>(undefined);
   const fitted = useRef(false);
   const [ready, setReady] = useState(false);
   const latest = useRef(props);
@@ -45,6 +49,12 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
       m.addListener('zoom_changed', labels);
       labels();
       AdvancedMarker.current = AdvancedMarkerElement;
+      const overlay = new google.maps.OverlayView();
+      overlay.onAdd = () => {};
+      overlay.draw = () => {};
+      overlay.onRemove = () => {};
+      overlay.setMap(m);
+      projector.current = overlay;
       fitted.current = false; // mappa nuova: va inquadrata di nuovo
       setReady(true);
     })().catch(onFail);
@@ -70,6 +80,23 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
           ]
         : [];
   }, [props.polyline, ready]);
+
+  // Zone disegnate con Perfeziona.
+  useEffect(() => {
+    const m = map.current;
+    const Ctor = AdvancedMarker.current;
+    if (!m || !Ctor) return;
+    zoneShapes.current.forEach((s) => (s instanceof google.maps.Polygon ? s.setMap(null) : (s.map = null)));
+    zoneShapes.current = (props.zones ?? []).flatMap((z) => [
+      new google.maps.Polygon({ map: m, paths: z.points, strokeColor: ZONE_COLOR, strokeWeight: 2.5, fillColor: ZONE_COLOR, fillOpacity: 0.16, clickable: false, zIndex: 0 }),
+      new Ctor({ map: m, position: topOf(z.points), content: zoneLabel(z.n), zIndex: 1000 }),
+    ]);
+  }, [props.zones, ready]);
+
+  const toLatLng = (x: number, y: number) => {
+    const ll = projector.current?.getProjection()?.fromContainerPixelToLatLng(new google.maps.Point(x, y));
+    return ll ? { lat: ll.lat(), lng: ll.lng() } : undefined;
+  };
 
   // Vista satellite (foto dall'alto con i nomi delle strade).
   useEffect(() => {
@@ -153,8 +180,9 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
+      {props.lasso && <LassoLayer toLatLng={toLatLng} onDraw={props.lasso.onDraw} />}
       <FinishTime time={props.finishTime} />
-      <MapButtons bottomInset={props.bottomInset} satellite={props.satellite} onToggleSatellite={props.onToggleSatellite} mode={props.mode} onCenter={centerOnMe} onFit={fitAll} onToggleMode={props.onToggleMode} />
+      <MapButtons flat={props.flat} bottomInset={props.bottomInset} satellite={props.satellite} onToggleSatellite={props.onToggleSatellite} mode={props.mode} onCenter={centerOnMe} onFit={fitAll} onToggleMode={props.onToggleMode} />
     </div>
   );
 }

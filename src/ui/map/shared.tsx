@@ -15,6 +15,12 @@ export interface MapViewProps {
   bottomInset?: number;
   /** Orario di fine giro, mostrato in alto a destra durante il giro. */
   finishTime?: string;
+  /** Zone disegnate con "Perfeziona": contorno e numero. */
+  zones?: Array<{ n: number; points: LatLng[] }>;
+  /** Se c'è, un dito sulla mappa disegna una zona invece di spostarla. */
+  lasso?: { onDraw: (polygon: LatLng[]) => void };
+  /** Sempre in 2D (per disegnare le zone la mappa non va inclinata). */
+  flat?: boolean;
 }
 
 /** Props delle due mappe (Google e OpenStreetMap): in più la vista 2D/3D. */
@@ -43,6 +49,24 @@ export function FinishTime(props: { time?: string }) {
   );
 }
 export const PIN_COLOR = '#0e7490';
+/** Giallo segnaletica: le zone si distinguono dal percorso ottanio. */
+export const ZONE_COLOR = '#f2b705';
+
+/** Etichetta numerata della zona, sul punto più alto del contorno. */
+export function zoneLabel(n: number): HTMLElement {
+  // La mappa sposta il contenitore con un suo transform: lo spostamento dell'etichetta va sull'elemento interno.
+  const box = document.createElement('div');
+  const el = document.createElement('div');
+  el.className = 'zone-label';
+  el.textContent = String(n);
+  el.setAttribute('aria-label', `Zona ${n}`);
+  box.appendChild(el);
+  return box;
+}
+
+export function topOf(points: LatLng[]): LatLng {
+  return points.reduce((top, p) => (p.lat > top.lat ? p : top), points[0]);
+}
 /** Stesso ottanio, più chiaro per la mappa scura. */
 export const PIN_COLOR_DARK = '#1b8fae';
 
@@ -60,6 +84,8 @@ export function fitPadding(bottomInset = 0) {
 export function MapButtons(props: {
   bottomInset?: number;
   mode: '2d' | '3d';
+  /** Mappa bloccata in 2D: niente tasto 2D/3D. */
+  flat?: boolean;
   onCenter: () => void;
   onFit: () => void;
   onToggleMode: () => void;
@@ -75,9 +101,11 @@ export function MapButtons(props: {
           </svg>
         </button>
       )}
-      <button className="icon-btn map-mode-btn" aria-label="Vista 3D" aria-pressed={props.mode === '3d'} onClick={props.onToggleMode}>
-        {props.mode === '3d' ? '3D' : '2D'}
-      </button>
+      {!props.flat && (
+        <button className="icon-btn map-mode-btn" aria-label="Vista 3D" aria-pressed={props.mode === '3d'} onClick={props.onToggleMode}>
+          {props.mode === '3d' ? '3D' : '2D'}
+        </button>
+      )}
       <button className="icon-btn" aria-label="Centra sulla mia posizione" onClick={props.onCenter}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="10" cy="10" r="3.5" fill="currentColor" />

@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Coffee, CopyPlus, Flag, House, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { applyAddedStops, discardAddedStops } from '../../../data/addedStops';
 import { nextStop } from '../../../data/outcomes';
-import { optimizeRoute, resetDisplayIds, reverseRoute, skipOptimization, type OptimizeStep } from '../../../data/optimizeRoute';
+import { clearZones, optimizeRoute, resetDisplayIds, reverseRoute, saveZones, skipOptimization, type OptimizeStep } from '../../../data/optimizeRoute';
+import { zoneHulls } from '../../../domain/route/zones';
 import { deleteStops, getRoute, getSettings, listStops, listStopTypes, updateRoute } from '../../../data/repos';
 import { unlockAudio } from '../../../device/feedback';
 import { useWakeLock } from '../../../device/wakeLock';
@@ -19,12 +20,13 @@ import { useAppState } from '../../useAppState';
 import { Guidance } from './Guidance';
 import { OptimizingModal } from './OptimizingModal';
 import { RouteMenu } from './RouteMenu';
+import { ZoneEditor } from './ZoneEditor';
 import { listSourceRoutes } from '../../../data/copyStops';
 import { SearchBar } from './SearchBar';
 import { StopList } from './StopList';
 import './RouteScreen.css';
 
-type Dialog = 'refine' | 'invert' | 'deleteAll' | 'apply' | 'discard' | null;
+type Dialog = 'refine' | 'invert' | 'zones' | 'deleteAll' | 'apply' | 'discard' | null;
 
 function startText(r: Route) {
   return r.settings.start.mode === 'current'
@@ -97,6 +99,12 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   }, [props.routeId, orsKey, googleKey, provider, settingsLoaded]);
   // Durante il giro lo schermo resta acceso: niente sblocchi a ogni fermata.
   useWakeLock(!!settings?.keepAwake && route?.status === 'in_progress');
+  // Contorni delle zone: calcolati solo quando cambiano le fermate, la mappa non li ridisegna a ogni tocco.
+  const zoneHullsAll = useMemo(() => {
+    const todo = (stops ?? []).filter((s) => s.outcome === 'pending');
+    if (!todo.some((s) => s.zone)) return undefined;
+    return zoneHulls(todo, Object.fromEntries(todo.filter((s) => s.zone).map((s) => [s.id, s.zone!])));
+  }, [stops]);
 
   if (!route || !stops) return null;
   const empty = stops.length === 0;
@@ -135,6 +143,10 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   };
 
 
+  const zoned = stops.some((s) => s.zone && s.outcome === 'pending');
+  // Le zone si vedono finché il percorso non parte.
+  const zoneShapes = route.status === 'planning' || route.status === 'optimized' ? zoneHullsAll : undefined;
+
   return (
     <div className="route-screen">
       <MapView
@@ -145,6 +157,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
         bottomInset={sheetHeight(app.sheet)}
         selectedStopId={route.status === 'in_progress' ? nextStop(stops)?.id : undefined}
         finishTime={route.status === 'in_progress' ? route.totals?.endTime : undefined}
+        zones={zoneShapes}
         onSelectStop={openStop}
       />
       <button className="icon-btn floating menu-btn" aria-label="Menu" onClick={() => app.openScreen('drawer')}>
@@ -293,6 +306,18 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
         )}
       </BottomSheet>
 
+      {dialog === 'zones' && (
+        <ZoneEditor
+          stops={stops}
+          theme={props.theme}
+          onCancel={() => setDialog(null)}
+          onApply={async (zones) => {
+            setDialog(null);
+            await saveZones(route.id, zones);
+            await optimize();
+          }}
+        />
+      )}
       {step && <OptimizingModal step={step} />}
       {dialog === 'refine' && (
         <PickerSheet title="Perfeziona il percorso" onCancel={() => setDialog(null)} onDone={() => setDialog(null)}>
@@ -302,6 +327,27 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
               <span className="row-sub">Inverti la direzione del percorso</span>
             </span>
           </button>
+          <button className="row" onClick={() => setDialog('zones')}>
+            <span className="grow">
+              <span className="row-title">Ordina a zone sulla mappa</span>
+              <span className="row-sub">Cerchia col dito le zone, nell'ordine in cui vuoi farle</span>
+            </span>
+          </button>
+          {zoned && (
+            <button
+              className="row"
+              onClick={async () => {
+                setDialog(null);
+                await clearZones(route.id);
+                await optimize();
+              }}
+            >
+              <span className="grow">
+                <span className="row-title">Togli le zone</span>
+                <span className="row-sub">L'app torna a scegliere da sola l'ordine di tutte le fermate</span>
+              </span>
+            </button>
+          )}
         </PickerSheet>
       )}
       {dialog === 'apply' && (

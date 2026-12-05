@@ -6,6 +6,8 @@ export interface SolverStop {
   serviceSec: number;
   /** Fasce orarie in secondi dalla mezzanotte. Vuoto = qualsiasi orario. */
   windows: Array<[number, number]>;
+  /** Zona disegnata sulla mappa (1 = da fare per prima). Solo per le fermate "Automatico". */
+  zone?: number;
 }
 
 export interface SolverInput {
@@ -135,6 +137,53 @@ function nearestNeighborBlock(input: SolverInput, block: number[], from: number)
   return order;
 }
 
+/** Le zone valgono solo per le fermate "Automatico": "Prima" e "Ultima" restano dove sono. */
+const zoneOf = (input: SolverInput, i: number) => (input.stops[i].order === 'auto' ? input.stops[i].zone : undefined);
+
+/**
+ * Blocco "Automatico" con zone: una zona dopo l'altra (nearest-neighbor dentro ciascuna),
+ * poi le fermate fuori zona inserite nel punto che allunga meno il giro.
+ */
+function zonedBlock(input: SolverInput, block: number[], from: number, after: number | null): number[] {
+  const zones = [...new Set(block.map((i) => zoneOf(input, i)).filter((z): z is number => z !== undefined))].sort((a, b) => a - b);
+  const order: number[] = [];
+  let at = from;
+  for (const z of zones) {
+    const part = nearestNeighborBlock(input, block.filter((i) => zoneOf(input, i) === z), at);
+    order.push(...part);
+    at = input.stops[part[part.length - 1]].matrixIndex;
+  }
+  const d = input.durations;
+  for (const i of block.filter((k) => zoneOf(input, k) === undefined)) {
+    const m = input.stops[i].matrixIndex;
+    let bestAt = order.length;
+    let bestCost = Infinity;
+    for (let pos = 0; pos <= order.length; pos++) {
+      const prev = pos === 0 ? from : input.stops[order[pos - 1]].matrixIndex;
+      const next = pos < order.length ? input.stops[order[pos]].matrixIndex : after;
+      const cost = d[prev][m] + (next === null ? 0 : d[m][next] - d[prev][next]);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestAt = pos;
+      }
+    }
+    order.splice(bestAt, 0, i);
+  }
+  return order;
+}
+
+/** Le zone devono comparire nel loro ordine: una fermata della zona 2 non può precedere una della zona 1. */
+function zonesInOrder(input: SolverInput, seq: number[]): boolean {
+  let last = 0;
+  for (const i of seq) {
+    const z = zoneOf(input, i);
+    if (z === undefined) continue;
+    if (z < last) return false;
+    last = z;
+  }
+  return true;
+}
+
 /**
  * Ordine delle fermate: costruzione nearest-neighbor per blocchi (Prima, Automatico, Ultima),
  * poi miglioramenti locali 2-opt e Or-opt dentro ogni blocco finché migliora o finisce il tempo.
@@ -147,13 +196,22 @@ export function solveRoute(input: SolverInput): SolverResult {
   const blocks = (['first', 'auto', 'last'] as const).map((order) =>
     input.stops.map((s, i) => (s.order === order ? i : -1)).filter((i) => i >= 0),
   );
+  const zoned = input.stops.some((_, i) => zoneOf(input, i) !== undefined);
   let seq: number[] = [];
   let from = input.startIndex;
-  for (const block of blocks) {
-    const part = nearestNeighborBlock(input, block, from);
+  for (const [b, block] of blocks.entries()) {
+    let part: number[];
+    if (zoned && b === 1) {
+      // Dopo il blocco "Automatico": la prima "Ultima" se c'è, altrimenti l'arrivo.
+      const last = blocks[2].length ? input.stops[nearestNeighborBlock(input, blocks[2], from)[0]].matrixIndex : input.endIndex;
+      part = zonedBlock(input, block, from, last);
+    } else {
+      part = nearestNeighborBlock(input, block, from);
+    }
     seq.push(...part);
     if (part.length) from = input.stops[part[part.length - 1]].matrixIndex;
   }
+  const allowed = (candidate: number[]) => !zoned || zonesInOrder(input, candidate);
 
   // Intervalli [inizio, fine) di ogni blocco dentro la sequenza.
   const ranges: Array<[number, number]> = [];
@@ -173,6 +231,7 @@ export function solveRoute(input: SolverInput): SolverResult {
         for (let j = i + 1; j < hi; j++) {
           const candidate = seq.slice();
           for (let a = i, b = j; a < b; a++, b--) [candidate[a], candidate[b]] = [candidate[b], candidate[a]];
+          if (!allowed(candidate)) continue;
           const c = costOf(simulate(input, candidate));
           if (c < bestCost - 1e-9) {
             seq = candidate;
@@ -189,6 +248,7 @@ export function solveRoute(input: SolverInput): SolverResult {
             const segment = seq.slice(i, i + len);
             const rest = [...seq.slice(0, i), ...seq.slice(i + len)];
             const candidate = [...rest.slice(0, j), ...segment, ...rest.slice(j)];
+            if (!allowed(candidate)) continue;
             const c = costOf(simulate(input, candidate));
             if (c < bestCost - 1e-9) {
               seq = candidate;

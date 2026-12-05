@@ -17,7 +17,7 @@ export function MapView(props: MapViewProps) {
   const onAuthFailure = useCallback(() => setGoogleFailed(true), []);
   if (!settings) return <div className="map-wrap" />;
 
-  const mode = settings.mapMode;
+  const mode = props.flat ? '2d' : settings.mapMode;
   const onToggleMode = () => void saveSettings({ mapMode: mode === '3d' ? '2d' : '3d' });
   const key = settings.googleApiKey;
   if (settings.mapProvider === 'google' && key && !googleFailed) {

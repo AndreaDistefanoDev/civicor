@@ -72,3 +72,18 @@
   background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); font: 500 14px var(--font);
 }
 .map-buttons .map-layer-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+
+/* Zone disegnate con Perfeziona */
+.lasso-layer { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: crosshair; }
+.lasso-path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lasso-path polyline {
+  fill: rgba(242, 183, 5, 0.16); stroke: #f2b705; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round;
+  stroke-dasharray: 8 6;
+}
+.zone-label {
+  display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px;
+  background: #f2b705; color: #1b1f24; font-weight: 800; font-size: 15px; border: 2px solid #1b1f24;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  /* In alto a sinistra del contorno: non copre il segnaposto più in alto. */
+  transform: translate(-85%, -2px);
+}

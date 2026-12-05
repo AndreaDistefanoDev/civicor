@@ -110,3 +110,34 @@ it('invertire scambia prima e ultima', () => {
 it('nessuna fermata → risultato vuoto', () => {
   expect(solveRoute(base(0)).sequence).toEqual([]);
 });
+
+describe('zone disegnate sulla mappa', () => {
+  it('le zone si fanno nel loro ordine; le fermate fuori zona vanno dove allungano meno', () => {
+    // Fermate in fila a 1, 2, 3, 4 minuti dalla partenza. Zona 1 = la più lontana, zona 2 = la più vicina.
+    const stops = plainStops(4);
+    stops[3].zone = 1;
+    stops[0].zone = 2;
+    const input = base(4, { stops });
+    const r = solveRoute(input);
+    expect(r.sequence.indexOf(3)).toBeLessThan(r.sequence.indexOf(0));
+    // Il giro più corto che rispetta le zone: nessuna fermata fuori zona costa una deviazione.
+    expect(r.totalDuration).toBe(evaluate(input, [3, 2, 1, 0]).totalDuration);
+  });
+
+  it('le fermate "Prima" restano prima anche con le zone', () => {
+    const stops = plainStops(3);
+    stops[2].order = 'first';
+    stops[0].zone = 1;
+    const r = solveRoute(base(3, { stops }));
+    expect(r.sequence[0]).toBe(2);
+    expect(r.sequence.indexOf(0)).toBeLessThan(3);
+  });
+
+  it('con molte fermate l\'ordine delle zone non si rompe mai', () => {
+    const input = random(40);
+    input.stops.forEach((s, i) => (s.zone = i < 10 ? 2 : i < 20 ? 1 : undefined));
+    input.timeBudgetMs = 300;
+    const zones = solveRoute(input).sequence.map((i) => input.stops[i].zone).filter((z) => z !== undefined);
+    expect(zones).toEqual([...zones].sort((a, b) => a! - b!));
+  });
+});

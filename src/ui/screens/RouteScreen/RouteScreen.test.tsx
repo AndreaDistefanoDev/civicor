@@ -123,3 +123,27 @@ it('percorso vuoto senza percorsi passati: niente copia', async () => {
   await screen.findByText('Aggiungi le prime fermate e inizia a creare un percorso');
   expect(screen.queryByRole('button', { name: 'Copia le fermate da un percorso precedente' })).toBeNull();
 });
+
+it('Perfeziona → "Ordina a zone sulla mappa" apre il disegno delle zone; la X torna al percorso', async () => {
+  await saveSettings({ zonesTutorialSeen: true });
+  const route = await createRoute({ date: '2026-10-20' });
+  await db.routes.update(route.id, { status: 'optimized' });
+  await putStop(makeStop({ id: 'a', routeId: route.id, sequence: 0 }));
+  renderScreen(route.id);
+  await userEvent.click(await screen.findByRole('button', { name: 'Perfeziona' }));
+  await userEvent.click(screen.getByRole('button', { name: /Ordina a zone sulla mappa/ }));
+  const editor = await screen.findByRole('dialog', { name: 'Zone sulla mappa' });
+  expect(editor).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+  expect(screen.queryByRole('dialog', { name: 'Zone sulla mappa' })).toBeNull();
+});
+
+it('Perfeziona → "Togli le zone" compare solo con zone salvate e le toglie', async () => {
+  const route = await createRoute({ date: '2026-10-20' });
+  await db.routes.update(route.id, { status: 'optimized' });
+  await putStop(makeStop({ id: 'a', routeId: route.id, sequence: 0, zone: 1 }));
+  renderScreen(route.id);
+  await userEvent.click(await screen.findByRole('button', { name: 'Perfeziona' }));
+  await userEvent.click(screen.getByRole('button', { name: /Togli le zone/ }));
+  await waitFor(async () => expect((await db.stops.get('a'))?.zone).toBeUndefined());
+});

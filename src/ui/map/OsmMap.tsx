@@ -4,7 +4,8 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { stopMarker } from './markers';
-import { FinishTime, LABELS_ZOOM, MapButtons, PIN_COLOR, PIN_COLOR_DARK, RAGUSA, drawOrder, fitPadding, type MapImplProps } from './shared';
+import { LassoLayer } from './LassoLayer';
+import { FinishTime, LABELS_ZOOM, MapButtons, PIN_COLOR, PIN_COLOR_DARK, RAGUSA, ZONE_COLOR, drawOrder, fitPadding, topOf, zoneLabel, type MapImplProps } from './shared';
 
 const STYLES = {
   dark: 'https://tiles.openfreemap.org/styles/fiord',
@@ -19,6 +20,7 @@ export function OsmMap(props: MapImplProps) {
   const map = useRef<MlMap>(null);
   const markers = useRef<Marker[]>([]);
   const extra = useRef<Marker[]>([]);
+  const zoneMarkers = useRef<Marker[]>([]);
   const fitted = useRef(false);
   const latest = useRef(props);
   latest.current = props;
@@ -56,6 +58,11 @@ export function OsmMap(props: MapImplProps) {
           'fill-extrusion-opacity': 0.85,
         },
       });
+      // Zone sotto la linea del percorso.
+      m.addSource('zones', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      m.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': ZONE_COLOR, 'fill-opacity': 0.16 } });
+      m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': ZONE_COLOR, 'line-width': 2.5 }, layout: { 'line-join': 'round' } });
+      drawZones(latest.current.zones);
       m.addLayer({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#000', 'line-width': 8, 'line-opacity': 0.35 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
       m.addLayer({ id: 'route-line', type: 'line', source: 'route', paint: { 'line-color': props.theme === 'dark' ? PIN_COLOR_DARK : PIN_COLOR, 'line-width': 4.5 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
       drawLine(latest.current.polyline);
@@ -74,6 +81,32 @@ export function OsmMap(props: MapImplProps) {
   }
 
   useEffect(() => drawLine(props.polyline), [props.polyline]);
+
+  function drawZones(zones: MapImplProps['zones']) {
+    const m = map.current;
+    if (!m) return;
+    const src = m.getSource('zones') as GeoJSONSource | undefined;
+    src?.setData({
+      type: 'FeatureCollection',
+      features: (zones ?? []).map((z) => ({
+        type: 'Feature',
+        properties: { n: z.n },
+        geometry: { type: 'Polygon', coordinates: [[...z.points, z.points[0]].map((p) => [p.lng, p.lat])] },
+      })),
+    });
+    zoneMarkers.current.forEach((mk) => mk.remove());
+    zoneMarkers.current = (zones ?? []).map((z) => {
+      const top = topOf(z.points);
+      return new Marker({ element: zoneLabel(z.n), anchor: 'bottom' }).setLngLat([top.lng, top.lat]).addTo(m);
+    });
+  }
+
+  useEffect(() => drawZones(props.zones), [props.zones]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toLatLng = (x: number, y: number) => {
+    const ll = map.current?.unproject([x, y]);
+    return ll ? { lat: ll.lat, lng: ll.lng } : undefined;
+  };
 
   // Vista 2D / 3D.
   useEffect(() => {
@@ -152,8 +185,9 @@ export function OsmMap(props: MapImplProps) {
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
+      {props.lasso && <LassoLayer toLatLng={toLatLng} onDraw={props.lasso.onDraw} />}
       <FinishTime time={props.finishTime} />
-      <MapButtons bottomInset={props.bottomInset} mode={props.mode} onCenter={centerOnMe} onFit={fitAll} onToggleMode={props.onToggleMode} />
+      <MapButtons flat={props.flat} bottomInset={props.bottomInset} mode={props.mode} onCenter={centerOnMe} onFit={fitAll} onToggleMode={props.onToggleMode} />
     </div>
   );
 }

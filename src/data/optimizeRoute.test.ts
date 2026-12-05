@@ -1,5 +1,5 @@
 import { db } from './db';
-import { optimizeRoute, resetDisplayIds, reverseRoute, skipOptimization, type OptimizeDeps } from './optimizeRoute';
+import { clearZones, optimizeRoute, resetDisplayIds, reverseRoute, saveZones, skipOptimization, type OptimizeDeps } from './optimizeRoute';
 import { createRoute, getRoute, listStops, putStop, saveSettings } from './repos';
 import { solveRoute } from '../domain/optimize/solver';
 import { OrsError } from '../services/ors/orsClient';
@@ -120,4 +120,22 @@ it('riottimizzando a metà giro le fermate già fatte restano in cima, nell\'ord
   const stops = (await listStops(routeId)).sort((a, b) => a.sequence! - b.sequence!);
   expect(stops.map((s) => s.id)).toEqual(['far', 'near', 'mid']);
   expect(stops.map((s) => s.sequence)).toEqual([0, 1, 2]);
+});
+
+it('con le zone disegnate la zona 1 si fa prima della 2, anche se è la più lontana', async () => {
+  await saveZones(routeId, { far: 1, near: 2 });
+  expect(await optimizeRoute(routeId, () => {}, deps())).toEqual({ kind: 'ok' });
+  const stops = (await listStops(routeId)).sort((a, b) => a.sequence! - b.sequence!);
+  // "mid" è fuori zona e sta sulla strada verso la zona 1: si fa andando.
+  expect(stops.map((s) => s.id)).toEqual(['mid', 'far', 'near']);
+  expect(stops.findIndex((s) => s.id === 'far')).toBeLessThan(stops.findIndex((s) => s.id === 'near'));
+});
+
+it('saveZones sostituisce le zone di prima; clearZones le toglie tutte', async () => {
+  await saveZones(routeId, { far: 1, mid: 1 });
+  await saveZones(routeId, { near: 1 });
+  const zoneOf = async () => Object.fromEntries((await listStops(routeId)).map((s) => [s.id, s.zone]));
+  expect(await zoneOf()).toEqual({ far: undefined, mid: undefined, near: 1 });
+  await clearZones(routeId);
+  expect(await zoneOf()).toEqual({ far: undefined, mid: undefined, near: undefined });
 });

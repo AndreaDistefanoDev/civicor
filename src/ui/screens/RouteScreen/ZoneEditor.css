@@ -1,0 +1,45 @@
+/* Zone sulla mappa: mappa a tutto schermo, comandi in alto e barra degli strumenti in basso. */
+.zone-editor { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
+
+.zone-top {
+  position: absolute; top: calc(env(safe-area-inset-top) + var(--s-3)); left: var(--s-4); right: var(--s-4); z-index: 3;
+  display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+}
+.zone-top > * { pointer-events: auto; }
+.zone-apply {
+  min-height: 44px; padding: 0 var(--s-4); border-radius: 22px; border: 0;
+  background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: var(--t-sm); box-shadow: var(--shadow-2);
+}
+.zone-apply:disabled { opacity: 0.45; }
+.zone-apply:active:not(:disabled) { transform: scale(0.97); }
+
+.zone-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none; }
+.zone-bottom > * { pointer-events: auto; }
+.zone-hint {
+  display: inline-block; margin: 0 var(--s-4) var(--s-2); padding: 8px 12px; border-radius: var(--r-md);
+  background: var(--surface); color: var(--text); font-size: var(--t-sm); font-weight: 600; box-shadow: var(--shadow-2);
+}
+.zone-toolbar {
+  display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-2) var(--s-3) calc(env(safe-area-inset-bottom) + var(--s-2));
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.zone-tool {
+  flex: 1; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; border: 0; border-radius: var(--r-md);
+  background: none; color: var(--muted); font-size: var(--t-xs); font-weight: 600;
+}
+.zone-tool[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-text); }
+.zone-tool:disabled { opacity: 0.4; }
+.zone-sep { width: 1px; margin: var(--s-2) 0; background: var(--line); }
+
+.zone-tutorial {
+  position: absolute; left: var(--s-3); right: var(--s-3); bottom: calc(env(safe-area-inset-bottom) + var(--s-3)); z-index: 5;
+  padding: var(--s-4); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-2);
+}
+.zone-tutorial-art { display: block; width: 100%; height: auto; margin-bottom: var(--s-3); border-radius: var(--r-md); background: var(--surface-2); padding: var(--s-2); }
+.zone-tutorial ol { margin: 0 0 var(--s-4); padding: 0; list-style: none; counter-reset: step; display: grid; gap: var(--s-3); }
+.zone-tutorial li { counter-increment: step; display: flex; gap: var(--s-3); align-items: flex-start; font-size: var(--t-md); line-height: 1.35; }
+.zone-tutorial li::before {
+  content: counter(step); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: var(--t-sm);
+}
+.zone-editor .scrim { z-index: 4; }
