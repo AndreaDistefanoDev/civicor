@@ -44,6 +44,8 @@ export interface Stop {
   attempt?: 1 | 2;
   /** Zona disegnata sulla mappa con "Perfeziona" (1 = da fare per prima). */
   zone?: number;
+  /** Lato della strada su cui resta la fermata arrivando (calcolato con la strada di Google). */
+  side?: 'left' | 'right';
   /** Tentativi già falliti in un percorso precedente, se la fermata è stata riportata da lì. */
   previousAttempts?: number;
   /** Telefono del destinatario, solo cifre (es. 3331234567). */
@@ -110,6 +112,8 @@ export interface AppSettings {
   mapSatellite: boolean;
   /** Tiene lo schermo acceso mentre il giro è aperto. */
   keepAwake: boolean;
+  /** Arrivare a ogni fermata dal suo lato della strada (strada calcolata da Google dopo l'ottimizzazione). */
+  curbside?: boolean;
   /** Spiegazione delle zone sulla mappa già vista. */
   zonesTutorialSeen?: boolean;
   /** Ultima copia di sicurezza esportata (ms). */

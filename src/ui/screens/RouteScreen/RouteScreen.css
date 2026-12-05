@@ -303,3 +303,4 @@
   background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font: 600 var(--t-sm)/1 var(--font);
 }
 .select-lasso-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+.stop-card-side { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--t-sm); font-weight: 600; }

@@ -1,5 +1,5 @@
 import {
-  ChevronRight, CopyPlus, ListOrdered, Map as MapIcon, MessageCircle,
+  ArrowLeftToLine, ArrowRightToLine, ChevronRight, CopyPlus, ListOrdered, Map as MapIcon, MessageCircle,
   MessageSquareText, Navigation, NotebookPen, Package, PackageCheck, PackageX, Pencil, Phone, Truck, X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -75,6 +75,12 @@ export function StopCard(props: {
         <div className="stop-card-kicker">
           <span className="stop-card-dot" aria-hidden="true" />
           <span className="num">{`${props.position}/${props.total}${stop.eta ? ` · ${stop.eta}` : ''}`}</span>
+          {stop.side && (
+            <span className="stop-card-side">
+              {stop.side === 'right' ? <ArrowRightToLine size={16} aria-hidden="true" /> : <ArrowLeftToLine size={16} aria-hidden="true" />}
+              {stop.side === 'right' ? 'Fermata a destra' : 'Fermata a sinistra'}
+            </span>
+          )}
         </div>
       </div>
 

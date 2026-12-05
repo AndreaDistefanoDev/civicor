@@ -146,6 +146,8 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
     if (outcome.kind === 'missing_locations') setNotice('missing');
     if (outcome.kind === 'pending_locations') setNotice('pending');
     if (outcome.kind === 'error') app.showToast(outcome.message);
+    // Percorso fatto, ma senza il lato della strada: si dice perché.
+    if (outcome.kind === 'ok' && outcome.notice) app.showToast(`Lato della strada non calcolato. ${outcome.notice}`);
   };
   const openDetails = () => app.openScreen('routeDetails', { routeId: route.id });
   const copyStops = () => app.openScreen('copyStops', { routeId: route.id });
@@ -478,6 +480,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
             setDialog(null);
             const outcome = await reverseRoute(route.id, optimizeDeps);
             if (outcome.kind === 'error') app.showToast(outcome.message);
+            if (outcome.kind === 'ok' && outcome.notice) app.showToast(`Lato della strada non calcolato. ${outcome.notice}`);
           }}
         />
       )}

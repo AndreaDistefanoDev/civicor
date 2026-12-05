@@ -139,3 +139,45 @@ it('saveZones sostituisce le zone di prima; clearZones le toglie tutte', async (
   await clearZones(routeId);
   expect(await zoneOf()).toEqual({ far: undefined, mid: undefined, near: undefined });
 });
+
+/** Strada finta di Google: ogni tratto dura 10 minuti e arriva da sud, appena a ovest della fermata. */
+const curbRoute = vi.fn(async (points: LatLng[]) => ({
+  polyline: points.map((p) => [p.lng, p.lat] as [number, number]),
+  legs: points.slice(1).map((p) => ({
+    durationSec: 600,
+    distanceM: 700,
+    path: [[p.lng - 0.0001, p.lat - 0.001], [p.lng - 0.0001, p.lat]] as [number, number][],
+  })),
+}));
+
+it('lato della fermata attivo: strada di Google, orari dai suoi tempi e lato su ogni fermata', async () => {
+  await saveSettings({ curbside: true });
+  const d = deps({ curbRoute });
+  expect(await optimizeRoute(routeId, () => {}, d)).toEqual({ kind: 'ok' });
+  expect(d.routeLine).not.toHaveBeenCalled();
+  const stops = (await listStops(routeId)).sort((a, b) => a.sequence! - b.sequence!);
+  expect(stops.map((s) => s.eta)).toEqual(['08:10', '08:21', '08:32']); // 10 min di strada + 1 min alla fermata
+  expect(stops.map((s) => s.side)).toEqual(['right', 'right', 'right']);
+  const route = await getRoute(routeId);
+  expect(route?.polyline?.[1]).toEqual([14.7, 36.91]);
+  expect(route?.totals?.km).toBe(2.8); // andata e ritorno: 4 tratti da 700 m
+});
+
+it('Google non risponde: resta la strada di sempre e un avviso, senza lato', async () => {
+  await saveSettings({ curbside: true });
+  const d = deps({ curbRoute: vi.fn(async () => { throw new Error('Google non calcola il percorso con questa chiave'); }) });
+  expect(await optimizeRoute(routeId, () => {}, d)).toEqual({ kind: 'ok', notice: 'Google non calcola il percorso con questa chiave' });
+  expect(d.routeLine).toHaveBeenCalled();
+  expect((await listStops(routeId)).every((s) => s.side === undefined)).toBe(true);
+});
+
+it('lato spento (o in bici): nessuna richiesta a Google e lati di prima cancellati', async () => {
+  await putStop(makeStop({ id: 'near', routeId, originalIndex: 1, displayId: 2, location: at(36.91), side: 'left' }));
+  const d = deps({ curbRoute });
+  curbRoute.mockClear();
+  await optimizeRoute(routeId, () => {}, d);
+  await saveSettings({ curbside: true, vehicle: 'bike' });
+  await optimizeRoute(routeId, () => {}, d);
+  expect(curbRoute).not.toHaveBeenCalled();
+  expect((await listStops(routeId)).every((s) => s.side === undefined)).toBe(true);
+});

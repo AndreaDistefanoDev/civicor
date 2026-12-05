@@ -8,6 +8,7 @@ import { createOrsGeocoder } from '../services/ors/orsGeocoder';
 import { createOrsRouting } from '../services/ors/orsRouting';
 import { optimizeInWorker } from '../services/optimizeClient';
 import { createGoogleGeocoder } from '../services/google/googleGeocoder';
+import { createGoogleRoutes } from '../services/google/googleRoutes';
 import { createSwitchingGeocoder } from '../services/switchingGeocoder';
 
 const apiKey = async () => (await getSettings()).orsApiKey;
@@ -20,6 +21,8 @@ export const geocoder = createSwitchingGeocoder({
 });
 export const routing = createOrsRouting(apiKey);
 export const matrixCache = createMatrixCache(routing);
+/** Strada che arriva dal lato di ogni fermata: solo se "Lato fermata" è attivo (poche richieste per giro). */
+export const googleRoutes = createGoogleRoutes(async () => (await getSettings()).googleApiKey);
 export const geocodeQueue = createGeocodeQueue({
   geocoder,
   repos: { getCorrection, getStop, patchStop, listStops },
@@ -31,6 +34,7 @@ export const geocodeQueue = createGeocodeQueue({
 export const optimizeDeps: OptimizeDeps = {
   getMatrix: (points, profile) => matrixCache.getMatrix(points, profile),
   routeLine: (points, profile, avoidTolls) => routing.routeLine(points, profile, avoidTolls),
+  curbRoute: (points, avoidTolls) => googleRoutes.curbRoute(points, avoidTolls),
   getPosition: () => getCurrentPosition(),
   optimize: optimizeInWorker,
   now: () => new Date(),

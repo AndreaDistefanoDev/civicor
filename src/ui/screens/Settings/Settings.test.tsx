@@ -42,3 +42,10 @@ it('sceglie Google per la ricerca indirizzi e ne salva la chiave', async () => {
   await userEvent.tab();
   await waitFor(async () => expect(await getSettings()).toMatchObject({ geocoderProvider: 'google', googleApiKey: 'gk123' }));
 });
+
+it('"Lato fermata": arrivare dal lato della fermata si salva, e senza chiave Google lo dice', async () => {
+  render(<Settings onClose={() => {}} />);
+  await userEvent.selectOptions(await screen.findByLabelText('Lato fermata'), 'Dal suo lato');
+  await waitFor(async () => expect((await getSettings()).curbside).toBe(true));
+  expect(await screen.findByText('Serve la chiave Google, con "Routes API" e la fatturazione attive')).toBeInTheDocument();
+});

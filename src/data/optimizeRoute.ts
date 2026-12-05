@@ -1,13 +1,16 @@
 import { evaluate, type SolverInput, type SolverResult } from '../domain/optimize/solver';
+import { arrivalSide } from '../domain/route/curbSide';
 import { hhmmToSec, secToHhmm } from '../domain/optimize/time';
 import type { AppSettings, LatLng, Route, Stop } from '../domain/types';
+import type { CurbRoute } from '../services/google/googleRoutes';
 import { OrsError } from '../services/ors/orsClient';
 import { profileFor, type Matrix, type Profile } from '../services/routing';
 import { getRoute, getSettings, listStops, putStops, updateRoute } from './repos';
 
 export type OptimizeStep = 'analisi' | 'percorso' | 'traffico' | 'creazione';
 export type OptimizeOutcome =
-  | { kind: 'ok' }
+  /** notice: il percorso c'è, ma qualcosa non è andato (es. Google non ha calcolato il lato della strada). */
+  | { kind: 'ok'; notice?: string }
   /** Fermate incerte o non trovate: vanno verificate a mano. */
   | { kind: 'missing_locations'; count: number }
   /** Fermate la cui posizione è ancora in ricerca. */
@@ -17,6 +20,8 @@ export type OptimizeOutcome =
 export interface OptimizeDeps {
   getMatrix(points: LatLng[], profile: Profile): Promise<Matrix>;
   routeLine(points: LatLng[], profile: Profile, avoidTolls: boolean): Promise<[number, number][]>;
+  /** Strada di Google che arriva a ogni fermata dal suo lato (solo con "Lato della fermata" attivo). */
+  curbRoute?(points: LatLng[], avoidTolls: boolean): Promise<CurbRoute>;
   getPosition(): Promise<LatLng>;
   optimize(input: SolverInput): Promise<SolverResult>;
   now(): Date;
@@ -71,10 +76,38 @@ async function buildContext(routeId: string, deps: OptimizeDeps): Promise<Contex
   return { route, stops, settings, start, end, input, profile };
 }
 
-async function saveResult(ctx: Context, result: SolverResult, deps: OptimizeDeps): Promise<void> {
+/** Stessa sequenza, ma con i tempi e i km dei tratti di Google al posto di quelli della matrice. */
+function withLegs(ctx: Context, sequence: number[], legs: CurbRoute['legs']): SolverResult {
+  const { input } = ctx;
+  const idx = [input.startIndex, ...sequence.map((i) => input.stops[i].matrixIndex), ...(ctx.end ? [input.endIndex ?? 0] : [])];
+  const durations = input.durations.map((r) => [...r]);
+  const distances = input.distances.map((r) => [...r]);
+  legs.forEach((leg, k) => {
+    durations[idx[k]][idx[k + 1]] = leg.durationSec;
+    distances[idx[k]][idx[k + 1]] = leg.distanceM;
+  });
+  return evaluate({ ...input, durations, distances }, sequence);
+}
+
+async function saveResult(ctx: Context, solved: SolverResult, deps: OptimizeDeps): Promise<OptimizeOutcome> {
+  let result = solved;
   const ordered = result.sequence.map((i) => ctx.stops[i]);
   const linePoints = [ctx.start, ...ordered.map((s) => s.location!), ...(ctx.end ? [ctx.end] : [])];
-  const polyline = await deps.routeLine(linePoints, ctx.profile, ctx.settings.avoidTolls).catch(() => undefined);
+  let polyline: [number, number][] | undefined;
+  let sides: Array<'left' | 'right' | undefined> = [];
+  let notice: string | undefined;
+  // In bici il lato conta poco e Google non lo calcola: solo per auto, furgone e scooter.
+  if (ctx.settings.curbside && ctx.profile === 'driving-car' && deps.curbRoute) {
+    try {
+      const curb = await deps.curbRoute(linePoints, ctx.settings.avoidTolls);
+      polyline = curb.polyline;
+      result = withLegs(ctx, result.sequence, curb.legs);
+      sides = ordered.map((s, pos) => arrivalSide(curb.legs[pos].path, s.location!));
+    } catch (e) {
+      notice = e instanceof Error ? e.message : 'Lato della strada non disponibile';
+    }
+  }
+  polyline ??= await deps.routeLine(linePoints, ctx.profile, ctx.settings.avoidTolls).catch(() => undefined);
 
   // Le fermate già fatte restano in cima, nell'ordine in cui sono state fatte; le altre seguono.
   const delivered = (await listStops(ctx.route.id))
@@ -86,6 +119,7 @@ async function saveResult(ctx: Context, result: SolverResult, deps: OptimizeDeps
     ...s,
     sequence: offset + pos,
     eta: secToHhmm(result.arrivals[pos]),
+    side: sides[pos],
     displayId: ctx.settings.idMode === 'after_optimization' ? offset + pos + 1 : s.displayId,
   }));
   await putStops([...delivered, ...updated]);
@@ -99,6 +133,7 @@ async function saveResult(ctx: Context, result: SolverResult, deps: OptimizeDeps
       endTime: secToHhmm(result.endTimeSec),
     },
   });
+  return notice ? { kind: 'ok', notice } : { kind: 'ok' };
 }
 
 const toOutcome = (e: unknown): OptimizeOutcome => ({
@@ -122,8 +157,7 @@ export async function optimizeRoute(routeId: string, onStep: (s: OptimizeStep) =
     const result = await deps.optimize(ctx.input);
     onStep('traffico');
     onStep('creazione');
-    await saveResult(ctx, result, deps);
-    return { kind: 'ok' };
+    return await saveResult(ctx, result, deps);
   } catch (e) {
     return toOutcome(e);
   }
@@ -134,8 +168,7 @@ export async function reverseRoute(routeId: string, deps: OptimizeDeps): Promise
   try {
     const ctx = await buildContext(routeId, deps);
     const current = ctx.stops.map((s, i) => ({ i, seq: s.sequence ?? s.originalIndex })).sort((a, b) => a.seq - b.seq).map((x) => x.i);
-    await saveResult(ctx, evaluate(ctx.input, current.reverse()), deps);
-    return { kind: 'ok' };
+    return await saveResult(ctx, evaluate(ctx.input, current.reverse()), deps);
   } catch (e) {
     return toOutcome(e);
   }

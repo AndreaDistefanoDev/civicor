@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CreateRoute } from './CreateRoute';
 import { db } from '../../../data/db';
@@ -17,7 +17,7 @@ it('con "Domani" crea il percorso di domani e lo apre', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Conferma' }));
   const [route] = await listRoutes();
   expect(route).toMatchObject({ date: '2026-10-21', name: 'Mercoledì' });
-  expect(onCreated).toHaveBeenCalledWith(route.id, { copyStops: false });
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith(route.id, { copyStops: false }));
 });
 
 it('usa il nome scritto', async () => {
@@ -45,7 +45,7 @@ it('con fermate non riuscite nell\'ultimo percorso propone già di riportarle', 
   expect(screen.getByText('1 non riuscita in Venerdì')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Procedi alla copia delle fermate' }));
   const created = (await listRoutes()).find((r) => r.date === '2026-12-05')!;
-  expect(onCreated).toHaveBeenCalledWith(created.id, { copyStops: true });
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created.id, { copyStops: true }));
 });
 
 it('togliendo la spunta crea solo il percorso', async () => {
@@ -60,5 +60,5 @@ it('togliendo la spunta crea solo il percorso', async () => {
   await userEvent.click(option);
   await userEvent.click(option);
   await userEvent.click(screen.getByRole('button', { name: 'Conferma' }));
-  expect(onCreated).toHaveBeenCalledWith(expect.any(String), { copyStops: false });
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.any(String), { copyStops: false }));
 });

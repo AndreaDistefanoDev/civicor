@@ -84,6 +84,19 @@ export function Settings(props: { onClose: () => void }) {
           </label>
           <input id="set-tolls" type="checkbox" role="switch" className="row-switch" checked={settings.avoidTolls} onChange={(e) => save({ avoidTolls: e.target.checked })} />
         </div>
+        <SelectRow
+          label="Lato fermata"
+          value={settings.curbside ? 'curb' : 'any'}
+          options={[['any', 'Qualsiasi lato'], ['curb', 'Dal suo lato']]}
+          onChange={(v) => save({ curbside: v === 'curb' })}
+        />
+        {settings.curbside && (
+          <p className={`settings-hint${settings.googleApiKey ? '' : ' warn'}`}>
+            {settings.googleApiKey
+              ? "Dopo l'ottimizzazione Google traccia la strada arrivando a ogni fermata dal suo lato (non in bici)"
+              : 'Serve la chiave Google, con "Routes API" e la fatturazione attive'}
+          </p>
+        )}
         <div className="row">
           <label className="grow" htmlFor="set-awake">
             <span className="row-title">Schermo sempre acceso</span>

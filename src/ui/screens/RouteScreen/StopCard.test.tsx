@@ -133,3 +133,10 @@ it('una fermata riportata da un giro con un tentativo fallito propone già il 2�
   const sheet = await screen.findByRole('dialog', { name: 'Perché non è riuscita?' });
   expect(within(sheet).getByRole('button', { name: '2° tentativo' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('con il lato calcolato, la card dice da che parte della strada è la fermata', async () => {
+  await db.stops.update('a', { side: 'right' });
+  renderScreen(routeId);
+  const card = await screen.findByRole('region', { name: 'Fermata attuale' });
+  expect(await within(card).findByText('Fermata a destra')).toBeInTheDocument();
+});

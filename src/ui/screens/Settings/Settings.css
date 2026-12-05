@@ -22,3 +22,5 @@
 .file-row input[type='file'] { max-width: 50%; color: var(--muted); font-size: 14px; }
 .settings-version { text-align: center; padding: 24px 0 32px; }
 .screen-body .detail-card { margin-bottom: 4px; }
+.settings-hint { margin: 0; padding: 0 var(--s-4) var(--s-3); font-size: var(--t-sm); color: var(--muted); }
+.settings-hint.warn { color: var(--warn); }
