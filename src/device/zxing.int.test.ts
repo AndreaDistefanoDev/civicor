@@ -4,7 +4,7 @@ import { prepareZXingModule as prepareReader } from 'zxing-wasm/reader';
 import { prepareZXingModule as prepareWriter, writeBarcode } from 'zxing-wasm/writer';
 import { buildGlsPayload } from '../domain/gls/testPayload';
 import { parseGlsDataMatrix } from '../domain/gls/parseGlsDataMatrix';
-import { decodeDataMatrix } from './zxing';
+import { decodeDataMatrix, decodeLabelCodes } from './zxing';
 
 // ImageData minimo per Node (nel browser esiste già).
 class NodeImageData {
@@ -52,4 +52,21 @@ it('legge un Data Matrix GLS generato con dati inventati', async () => {
 it('immagine senza codici → null', async () => {
   const blank = new ImageData(new Uint8ClampedArray(100 * 100 * 4).fill(255), 100, 100);
   expect(await decodeDataMatrix(blank)).toBeNull();
+});
+
+it('dice anche gli angoli del quadratino nel fotogramma (servono per leggere il telefono lì accanto)', async () => {
+  const payload = buildGlsPayload({
+    trackingNumber: 'ZZ123456789010RG', recipient: 'mario rossi', street: 'Via Esempio, 12',
+    city: 'ragusa', postcode: '97100', province: 'RG',
+  });
+  const written = await writeBarcode(payload, { format: 'DataMatrix' });
+  const img = toImageData(written.symbol, 6, 4);
+  const hit = await decodeLabelCodes(img);
+  expect(hit?.text).toBe(payload);
+  // Margine bianco di 4 moduli da 6 px: il simbolo parte a 24 px e misura (lato × 6) px.
+  const c = hit!.corners!;
+  expect(c.topLeft.x).toBeCloseTo(24, -1);
+  expect(c.topLeft.y).toBeCloseTo(24, -1);
+  expect(c.topRight.x - c.topLeft.x).toBeCloseTo(written.symbol.width * 6, -1);
+  expect(c.bottomLeft.y - c.topLeft.y).toBeCloseTo(written.symbol.height * 6, -1);
 });

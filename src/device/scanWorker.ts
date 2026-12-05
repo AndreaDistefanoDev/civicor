@@ -8,6 +8,6 @@ prepareZXingModule({
 });
 
 self.onmessage = async (e: MessageEvent<{ id: number; img: ImageData }>) => {
-  const text = await decodeLabelCodes(e.data.img).catch(() => null);
-  self.postMessage({ id: e.data.id, text });
+  const hit = await decodeLabelCodes(e.data.img).catch(() => null);
+  self.postMessage({ id: e.data.id, hit });
 };

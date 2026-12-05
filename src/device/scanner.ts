@@ -1,7 +1,10 @@
+import type { CodeHit, Corners, Point } from './zxing';
+
 export interface ScannerOptions {
   readFrame: () => ImageData | null;
-  decode: (img: ImageData) => Promise<string | null>;
-  onPayload: (text: string) => void;
+  decode: (img: ImageData) => Promise<CodeHit | null>;
+  /** corners: angoli del codice, in frazioni del fotogramma letto (0–1). */
+  onPayload: (text: string, corners?: Corners) => void;
   fps?: number;
   /** Lo stesso testo non viene riemesso finché resta inquadrato o entro questo tempo. */
   repeatWindowMs?: number;
@@ -20,11 +23,15 @@ export function createScanner(opts: ScannerOptions): { start(): void; stop(): vo
     if (!running) return;
     const frame = opts.readFrame();
     if (frame) {
-      const text = await opts.decode(frame).catch(() => null);
+      const hit = await opts.decode(frame).catch(() => null);
       if (!running) return;
       const now = Date.now();
+      const text = hit?.text;
       if (text) {
-        if (text !== lastText || now - lastSeen > repeatWindow) opts.onPayload(text);
+        const c = hit.corners;
+        const f = (q: Point) => ({ x: q.x / frame.width, y: q.y / frame.height });
+        const corners = c && { topLeft: f(c.topLeft), topRight: f(c.topRight), bottomLeft: f(c.bottomLeft), bottomRight: f(c.bottomRight) };
+        if (text !== lastText || now - lastSeen > repeatWindow) opts.onPayload(text, corners);
         lastText = text;
         lastSeen = now;
       }
@@ -47,17 +54,17 @@ export function createScanner(opts: ScannerOptions): { start(): void; stop(): vo
 
 let worker: Worker | undefined;
 let nextId = 0;
-const pending = new Map<number, (text: string | null) => void>();
+const pending = new Map<number, (hit: CodeHit | null) => void>();
 
 /** Decodifica un fotogramma nel worker dedicato (WebAssembly fuori dal thread dell'interfaccia). */
-export function decodeInWorker(img: ImageData): Promise<string | null> {
+export function decodeInWorker(img: ImageData): Promise<CodeHit | null> {
   if (typeof Worker === 'undefined') {
     return import('./zxing').then((m) => m.decodeLabelCodes(img));
   }
   if (!worker) {
     worker = new Worker(new URL('./scanWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<{ id: number; text: string | null }>) => {
-      pending.get(e.data.id)?.(e.data.text);
+    worker.onmessage = (e: MessageEvent<{ id: number; hit: CodeHit | null }>) => {
+      pending.get(e.data.id)?.(e.data.hit);
       pending.delete(e.data.id);
     };
   }

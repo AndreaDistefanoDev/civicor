@@ -8,7 +8,9 @@ import { makeStop } from '../../../test/fixtures';
 import { CameraError } from '../../../device/camera';
 
 const camera = vi.hoisted(() => ({ result: 'ok' as 'ok' | 'denied' }));
-const scanner = vi.hoisted(() => ({ onPayload: undefined as undefined | ((t: string) => void) }));
+type Pt = { x: number; y: number };
+type Corners = { topLeft: Pt; topRight: Pt; bottomLeft: Pt; bottomRight: Pt };
+const scanner = vi.hoisted(() => ({ onPayload: undefined as undefined | ((t: string, corners?: Corners) => void) }));
 const queue = vi.hoisted(() => ({ enqueue: vi.fn(), onChange: () => () => {}, pendingCount: () => 0, lastError: vi.fn(() => undefined as unknown) }));
 
 vi.mock('../../../device/camera', async (orig) => {
@@ -22,7 +24,7 @@ vi.mock('../../../device/camera', async (orig) => {
   };
 });
 vi.mock('../../../device/scanner', () => ({
-  createScanner: (opts: { onPayload: (t: string) => void }) => {
+  createScanner: (opts: { onPayload: (t: string, corners?: Corners) => void }) => {
     scanner.onPayload = opts.onPayload;
     return { start: vi.fn(), stop: vi.fn() };
   },
@@ -32,6 +34,7 @@ vi.mock('../../../device/feedback', () => ({ unlockAudio: vi.fn(), playSuccess: 
 vi.mock('../../appServices', () => ({ geocodeQueue: queue }));
 const ocr = vi.hoisted(() => ({ text: '', reads: 0 }));
 vi.mock('../../../device/ocr', () => ({
+  captureStrip: vi.fn(() => document.createElement('canvas')),
   prepareOcr: vi.fn(async () => ({})),
   captureFrame: vi.fn(() => document.createElement('canvas')),
   rotate: vi.fn((c: HTMLCanvasElement) => c),
@@ -218,4 +221,45 @@ it('il numero di spedizione letto prima della scheda viene salvato sulla fermata
   const card = await screen.findByRole('group', { name: 'Indirizzo letto' }, { timeout: 3000 });
   await userEvent.click(within(card).getByRole('button', { name: 'Aggiungi' }));
   await waitFor(async () => expect((await listStops(routeId))[0]?.trackingNumbers).toEqual(['AB123456789IT']));
+});
+
+it('GLS: dopo il quadratino legge la riga "Tel." stampata e salva il numero sulla fermata', async () => {
+  ocr.text = 'MARIO ROSSI\nVia Esempio, 12\nRAGUSA RG\nTel.393331234567';
+  render(<ScanScreen routeId={routeId} onDone={vi.fn()} onManualAdd={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(scanner.onPayload).toBeDefined());
+  await act(async () => scanner.onPayload!(buildGlsPayload(label)));
+  await waitFor(async () => expect((await listStops(routeId))[0]?.phone).toBe('3331234567'));
+});
+
+it('GLS: se il telefono è già nelle note del quadratino non lo cambia', async () => {
+  ocr.text = 'Tel.393339999999';
+  render(<ScanScreen routeId={routeId} onDone={vi.fn()} onManualAdd={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(scanner.onPayload).toBeDefined());
+  await act(async () => scanner.onPayload!(buildGlsPayload({ ...label, notes: 'TEL 3471234567' })));
+  await waitFor(async () => expect(await listStops(routeId)).toHaveLength(1));
+  await new Promise((r) => setTimeout(r, 100));
+  expect((await listStops(routeId))[0].phone).toBe('3471234567');
+});
+
+it('GLS: il telefono si legge nella striscia accanto al quadratino, raddrizzata, anche senza "Tel." davanti', async () => {
+  const { captureStrip, readText } = await import('../../../device/ocr');
+  const w = vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1000);
+  const h = vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(1000);
+  vi.mocked(captureStrip).mockClear();
+  ocr.text = 'mario rossi\nvia esempio 12\nRAGUSA RG\n3331234567';
+  render(<ScanScreen routeId={routeId} onDone={vi.fn()} onManualAdd={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(scanner.onPayload).toBeDefined());
+  const pt = (x: number, y: number) => ({ x, y });
+  // Quadratino al centro del quadrato letto (video 1000×1000: il quadrato parte a 100 px e misura 800 px).
+  await act(async () =>
+    scanner.onPayload!(buildGlsPayload(label), { topLeft: pt(0.45, 0.45), topRight: pt(0.55, 0.45), bottomLeft: pt(0.45, 0.55), bottomRight: pt(0.55, 0.55) }),
+  );
+  await waitFor(async () => expect((await listStops(routeId))[0]?.phone).toBe('3331234567'));
+  const corners = vi.mocked(captureStrip).mock.calls[0][1];
+  expect(corners.topLeft.x).toBeCloseTo(460);
+  expect(corners.topRight.x).toBeCloseTo(540);
+  expect(corners.bottomLeft.y).toBeCloseTo(540);
+  expect(vi.mocked(readText)).toHaveBeenCalledWith(expect.anything(), 'page');
+  w.mockRestore();
+  h.mockRestore();
 });

@@ -5,6 +5,12 @@ export async function updateStop(id: string, patch: Partial<Stop>): Promise<void
   await patchStop(id, patch);
 }
 
+/** Telefono letto dall'etichetta: si salva solo se la fermata non ne ha già uno (note GLS o scritto a mano vincono). */
+export async function savePhoneIfMissing(id: string, phone: string): Promise<void> {
+  const stop = await getStop(id);
+  if (stop && !stop.phone) await patchStop(id, { phone });
+}
+
 /** Copia la fermata in fondo al percorso, da fare e senza ordine calcolato. */
 export async function duplicateStop(id: string): Promise<Stop | undefined> {
   const stop = await getStop(id);

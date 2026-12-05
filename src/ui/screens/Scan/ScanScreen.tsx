@@ -4,12 +4,15 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { addLabelStop } from '../../../data/labelStore';
 import { listStops, saveUnreadableCode } from '../../../data/repos';
 import { recordScan } from '../../../data/scanStore';
-import { updateStop } from '../../../data/stopOps';
+import { savePhoneIfMissing, updateStop } from '../../../data/stopOps';
 import { CameraError, openCamera, type CameraHandle } from '../../../device/camera';
 import { playDuplicate, playError, playSuccess, unlockAudio } from '../../../device/feedback';
-import { captureFrame, prepareOcr, readText, rotate } from '../../../device/ocr';
+import { captureFrame, captureStrip, prepareOcr, readText, rotate } from '../../../device/ocr';
+import { scanSquare, squareCornersToVideo } from '../../../device/frameGeometry';
+import type { Corners } from '../../../device/zxing';
 import { createScanner, decodeInWorker } from '../../../device/scanner';
 import { addressKey, formatAddressCity, formatAddressLine } from '../../../domain/address/normalize';
+import { phoneFromLabelStrip, phoneFromTelLine } from '../../../domain/contact/phone';
 import { parsePipeLabel, trackingFromCode } from '../../../domain/label/codes';
 import { parseLabelText, snapCity, type LabelAddress } from '../../../domain/label/parseLabelText';
 import { parseGlsDataMatrix } from '../../../domain/gls/parseGlsDataMatrix';
@@ -29,9 +32,7 @@ function frameReader(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (!vw || !vh) return null;
-    const side = Math.min(vw, vh) * 0.8;
-    const sx = (vw - side) / 2;
-    const sy = (vh - side) / 2;
+    const { sx, sy, side } = scanSquare(vw, vh);
     const size = Math.min(800, Math.round(side));
     canvas.width = size;
     canvas.height = size;
@@ -50,6 +51,20 @@ function toScanOutcome(o: { kind: 'added' | 'merged' | 'duplicate'; stop: Stop }
 
 /** Zona del video letta come testo: la cornice, un po' più larga per prendere tutto l'indirizzo. */
 const TEXT_FRAME = { x: 0.05, y: 0.12, w: 0.9, h: 0.76 };
+// Telefono sull'etichetta GLS: sta nella riga sotto l'indirizzo, a sinistra del quadratino (con o senza "Tel." davanti).
+// Si ritaglia quella striscia, misurata in "quadratini" e raddrizzata secondo il verso del quadratino.
+const PHONE_STRIP = { left: -3, right: 0.3, top: 0.3, bottom: 1.8 };
+// Se gli angoli del quadratino non sono noti si legge tutta l'inquadratura, cercando solo la riga "Tel.".
+const PHONE_FRAME = { x: 0, y: 0, w: 1, h: 1 };
+type PhonePhoto = { image: HTMLCanvasElement; strip: boolean };
+function phonePhoto(video: HTMLVideoElement, corners?: Corners): PhonePhoto | null {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const strip = corners && vw && vh ? captureStrip(video, squareCornersToVideo(corners, vw, vh), PHONE_STRIP) : null;
+  if (strip) return { image: strip, strip: true };
+  const image = captureFrame(video, PHONE_FRAME, 2000);
+  return image && { image, strip: false };
+}
 /** La città che compare più spesso tra le fermate del giro: proposta quando sull'etichetta non si legge. */
 function routeCity(stops: Stop[]): string {
   const counts = new Map<string, number>();
@@ -127,7 +142,28 @@ export function ScanScreen(props: {
     let scanner: { start(): void; stop(): void } | undefined;
 
     const unknownCodes = new Set<string>();
-    const handle = async (text: string) => {
+    // Telefono dalla riga "Tel." stampata sull'etichetta GLS: letto dalla foto in sottofondo, la scansione continua.
+    const readPhone = async (stopId: string, photo: PhonePhoto) => {
+      // La striscia è già dritta; la foto intera può essere girata e si prova anche di traverso.
+      const turns = photo.strip ? ([0] as const) : ([0, 90, 270] as const);
+      for (const turn of turns) {
+        while (readingRef.current) await new Promise((r) => setTimeout(r, 150));
+        if (cancelled) return;
+        readingRef.current = true;
+        let text: string;
+        try {
+          const image = turn ? rotate(photo.image, turn) : photo.image;
+          text = photo.strip ? await readText(image, 'page') : await readText(image);
+        } catch {
+          return;
+        } finally {
+          readingRef.current = false;
+        }
+        const phone = photo.strip ? phoneFromLabelStrip(text) : phoneFromTelLine(text);
+        if (phone) return savePhoneIfMissing(stopId, phone);
+      }
+    };
+    const handle = async (text: string, corners?: Corners) => {
       const label = parseGlsDataMatrix(text);
       if (!label) {
         // Quadratino con i campi separati da "|" (altri mittenti): via, città e civico, si aggiunge subito.
@@ -161,12 +197,15 @@ export function ScanScreen(props: {
         return;
       }
       lastCodeAt.current = Date.now();
+      // Foto presa subito, mentre l'etichetta è ancora inquadrata.
+      const photo = video.current && phonePhoto(video.current, corners);
       // Salvato prima del suono: se l'app si chiude subito dopo, la fermata c'è già.
       const outcome = await recordScan(props.routeId, label);
       if (outcome.kind === 'duplicate') playDuplicate();
       else {
         playSuccess();
         geocodeQueue.enqueue(outcome.stop.id);
+        if (!outcome.stop.phone && photo) void readPhone(outcome.stop.id, photo);
       }
       dispatch({ type: 'scanned', outcome });
     };
@@ -185,8 +224,8 @@ export function ScanScreen(props: {
         readFrame: video.current && canvas.current ? frameReader(video.current, canvas.current) : () => null,
         decode: decodeInWorker,
         // Una lettura alla volta, nell'ordine: evita doppioni dovuti a salvataggi in parallelo.
-        onPayload: (text) => {
-          busy.current = busy.current.then(() => handle(text)).catch(() => {});
+        onPayload: (text, corners) => {
+          busy.current = busy.current.then(() => handle(text, corners)).catch(() => {});
         },
       });
       scanner.start();

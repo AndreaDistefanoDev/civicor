@@ -1,6 +1,6 @@
 // Lettura del testo stampato sulle etichette, tutta sul telefono: la foto non viene inviata a nessuno.
 // Il lettore (Tesseract) si scarica alla prima apertura con i dati della lingua italiana (~1,6 MB), poi resta in cache.
-import type { Worker } from 'tesseract.js';
+import type { PSM, Worker } from 'tesseract.js';
 
 let worker: Promise<Worker> | undefined;
 
@@ -18,7 +18,11 @@ export function prepareOcr(onProgress?: (fraction: number) => void): Promise<Wor
 }
 
 /** Ritaglia la zona della cornice dal video e la ingrandisce quanto basta per leggere bene il testo piccolo. */
-export function captureFrame(video: HTMLVideoElement, frame: { x: number; y: number; w: number; h: number }): HTMLCanvasElement | null {
+export function captureFrame(
+  video: HTMLVideoElement,
+  frame: { x: number; y: number; w: number; h: number },
+  maxWidth = 1400,
+): HTMLCanvasElement | null {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!vw || !vh) return null;
@@ -26,7 +30,7 @@ export function captureFrame(video: HTMLVideoElement, frame: { x: number; y: num
   const sy = vh * frame.y;
   const sw = vw * frame.w;
   const sh = vh * frame.h;
-  const scale = Math.min(2, 1400 / sw);
+  const scale = Math.min(2, maxWidth / sw);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(sw * scale);
   canvas.height = Math.round(sh * scale);
@@ -38,10 +42,66 @@ export function captureFrame(video: HTMLVideoElement, frame: { x: number; y: num
   return canvas;
 }
 
-export async function readText(image: HTMLCanvasElement): Promise<string> {
+/** Zona vicino a un codice, misurata in "codici": left/right lungo il lato alto, top/bottom lungo il lato sinistro. */
+export interface CodeRegion { left: number; right: number; top: number; bottom: number }
+
+/**
+ * Come ritagliare dalla foto una zona vicino al codice, già raddrizzata: dimensioni della striscia
+ * e matrice (a, b, c, d, e, f) che porta un punto della striscia al punto della foto.
+ */
+export function stripTransform(
+  corners: { topLeft: { x: number; y: number }; topRight: { x: number; y: number }; bottomLeft: { x: number; y: number } },
+  region: CodeRegion,
+  pxPerCode: number,
+): { width: number; height: number; matrix: [number, number, number, number, number, number] } {
+  const { topLeft: o, topRight: tr, bottomLeft: bl } = corners;
+  const ux = tr.x - o.x, uy = tr.y - o.y;
+  const vx = bl.x - o.x, vy = bl.y - o.y;
+  return {
+    width: Math.round((region.right - region.left) * pxPerCode),
+    height: Math.round((region.bottom - region.top) * pxPerCode),
+    matrix: [
+      ux / pxPerCode, uy / pxPerCode, vx / pxPerCode, vy / pxPerCode,
+      o.x + ux * region.left + vx * region.top, o.y + uy * region.left + vy * region.top,
+    ],
+  };
+}
+
+/** Ritaglia dal video la zona vicino al codice, raddrizzata e ingrandita: il testo esce dritto anche a etichetta girata. */
+export function captureStrip(
+  video: HTMLVideoElement,
+  corners: Parameters<typeof stripTransform>[0],
+  region: CodeRegion,
+  pxPerCode = 300,
+): HTMLCanvasElement | null {
+  const t = stripTransform(corners, region, pxPerCode);
+  if (!t.width || !t.height) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = t.width;
+  canvas.height = t.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, t.width, t.height);
+  ctx.setTransform(new DOMMatrix(t.matrix).inverse());
+  ctx.filter = 'grayscale(1) contrast(1.6)';
+  ctx.drawImage(video, 0, 0);
+  return canvas;
+}
+
+/**
+ * Legge il testo della foto. "block" (normale): un blocco unico, adatto alla cornice dell'indirizzo.
+ * "page": il lettore cerca da solo righe e colonne, meglio per una striscia con indirizzo, numero e codice a barre.
+ */
+export async function readText(image: HTMLCanvasElement, layout: 'block' | 'page' = 'block'): Promise<string> {
   const w = await prepareOcr();
-  const { data } = await w.recognize(image);
-  return data.text;
+  if (layout === 'block') return (await w.recognize(image)).data.text;
+  await w.setParameters({ tessedit_pageseg_mode: '3' as PSM });
+  try {
+    return (await w.recognize(image)).data.text;
+  } finally {
+    await w.setParameters({ tessedit_pageseg_mode: '6' as PSM });
+  }
 }
 
 /** L'etichetta girata di 90° (pacchi messi di traverso): il lettore legge solo il testo dritto. */
