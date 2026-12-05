@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, CopyPlus, Flag, House, LassoSelect, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, X, type LucideIcon } from 'lucide-react';
+import { Coffee, CopyPlus, Flag, House, LassoSelect, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, ScanText, Share2, Truck, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { applyAddedStops, discardAddedStops } from '../../../data/addedStops';
 import { nextStop } from '../../../data/outcomes';
@@ -149,6 +149,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   };
   const openDetails = () => app.openScreen('routeDetails', { routeId: route.id });
   const copyStops = () => app.openScreen('copyStops', { routeId: route.id });
+  const photoList = () => app.openScreen('listPhoto', { routeId: route.id });
   // Condividi: con il foglio di condivisione dell'iPhone (WhatsApp, Messaggi…); altrimenti copia il testo.
   const share = async () => {
     const text = routeShareText(route.name, route.totals?.endTime, stops);
@@ -241,6 +242,7 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
                 onRouteDetails={openDetails}
                 onCopyStops={copyStops}
                 onSelectStops={startSelecting}
+              onPhotoList={photoList}
                 onSkip={() => void skipOptimization(route.id)}
                 onReoptimize={optimize}
                 onResetIds={() => void resetDisplayIds(route.id)}
@@ -295,6 +297,10 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
                   Voce
                 </button>
               </div>
+              <button className="link-btn route-empty-copy" onClick={photoList}>
+                <ScanText size={18} aria-hidden="true" />
+                Fotografa un elenco di indirizzi
+              </button>
               {hasPastStops && (
                 <button className="link-btn route-empty-copy" onClick={copyStops}>
                   <CopyPlus size={18} aria-hidden="true" />

@@ -89,14 +89,18 @@ export function captureStrip(
   return canvas;
 }
 
+/** Modo di impaginazione del lettore per ogni tipo di foto. */
+const PSM_OF = { page: '3', list: '4' } as const;
+
 /**
  * Legge il testo della foto. "block" (normale): un blocco unico, adatto alla cornice dell'indirizzo.
  * "page": il lettore cerca da solo righe e colonne, meglio per una striscia con indirizzo, numero e codice a barre.
+ * "list": un foglio letto riga per riga da sinistra a destra (le tabelle restano intere, non a colonne).
  */
-export async function readText(image: HTMLCanvasElement, layout: 'block' | 'page' = 'block'): Promise<string> {
+export async function readText(image: HTMLCanvasElement, layout: 'block' | 'page' | 'list' = 'block'): Promise<string> {
   const w = await prepareOcr();
   if (layout === 'block') return (await w.recognize(image)).data.text;
-  await w.setParameters({ tessedit_pageseg_mode: '3' as PSM });
+  await w.setParameters({ tessedit_pageseg_mode: PSM_OF[layout] as PSM });
   try {
     return (await w.recognize(image)).data.text;
   } finally {
@@ -115,4 +119,25 @@ export function rotate(image: HTMLCanvasElement, degrees: 90 | 270): HTMLCanvasE
   ctx.rotate((degrees * Math.PI) / 180);
   ctx.drawImage(image, -image.width / 2, -image.height / 2);
   return out;
+}
+
+/** Lato lungo massimo della foto di un foglio: abbastanza per il testo di una distinta, senza rallentare il telefono. */
+const PAGE_MAX_SIDE = 2200;
+
+/**
+ * Legge una foto intera (distinta o elenco di indirizzi) scattata o scelta dalla galleria.
+ * Resta tutto sul telefono; il lettore cerca da solo righe e colonne.
+ */
+export async function readPhotoText(photo: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(photo); // raddrizza da sé le foto girate (orientamento EXIF)
+  const scale = Math.min(1, PAGE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Foto non leggibile');
+  ctx.filter = 'grayscale(1) contrast(1.4)';
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return readText(canvas, 'list');
 }

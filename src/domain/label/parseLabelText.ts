@@ -58,6 +58,9 @@ const PROVINCES = new Set(
 /** Parole inventate dal lettore: tre lettere uguali di fila ("EEE") o nessuna vocale. */
 const junk = (w: string) => /([a-z])\1\1/i.test(w) || !/[aeiouàèéìòù]/i.test(w);
 
+/** Intestazioni di etichette e distinte: non sono mai una città. */
+const HEADER_WORDS = /^(cap|c\.a\.p\.?|località|localita|città|citta|comune|provincia|prov\.?|indirizzo|destinatario|colli|note|telefono|tel\.?)$/i;
+
 /** Parole della città dopo il CAP (o da sola su una riga), fino a provincia, paese o rumore. */
 function readCity(words: string[]): { city: string; province?: string } | undefined {
   const city: string[] = [];
@@ -70,7 +73,7 @@ function readCity(words: string[]): { city: string; province?: string } | undefi
       break;
     }
     if (COUNTRY.test(w) && city.length > 0) break;
-    const word = /^[a-zà-ÿ'.-]+$/i.test(w) && !junk(w);
+    const word = /^[a-zà-ÿ'.-]+$/i.test(w) && !junk(w) && !HEADER_WORDS.test(w);
     // Prima della città si saltano al massimo due pezzetti spuri ("EEE", "a").
     if (city.length === 0 && (!word || letters(w) < 3)) {
       if (i >= 2) break;
@@ -113,14 +116,14 @@ export function snapCity(read: string, known: string[]): string {
 }
 
 /** Via e civico che iniziano con "Via/Corso/…": il resto della riga (rumore) si scarta. */
-function readStreet(text: string): { street: string; before: string } | undefined {
+function readStreet(text: string): { street: string; before: string; after: string } | undefined {
   const m = STREET_AT.exec(text);
   if (!m) return undefined;
   const from = m.index + m[0].length - m[1].length;
   const rest = text.slice(from);
   const n = STREET_NUMBER.exec(rest);
   const street = n ? `${n[1]}${n[2].replace(/\s+/g, '')}` : rest.split(/\s+/).slice(0, 4).join(' ');
-  return { street: tidy(street), before: text.slice(0, from) };
+  return { street: tidy(street), before: text.slice(0, from), after: n ? rest.slice(n[0].length) : '' };
 }
 
 /** Nome del destinatario: senza "Destinatario:" e senza i pezzetti spuri all'inizio. */
@@ -143,10 +146,12 @@ function roleOf(lines: string[]): LabelAddress['role'] {
 interface Found extends LabelAddress {
   first: number;
   last: number;
+  /** Resto della riga dopo via e civico (", Ragusa" negli elenchi). */
+  after: string;
 }
 
-export function parseLabelText(text: string): { candidates: LabelAddress[]; best?: LabelAddress } {
-  const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
+/** Tutti gli indirizzi riconoscibili nel testo, con le righe da cui vengono. */
+function findAddresses(lines: string[]): Found[] {
   const found: Found[] = [];
   const usedStreetLines = new Set<number>();
   let blockStart = 0;
@@ -181,6 +186,11 @@ export function parseLabelText(text: string): { candidates: LabelAddress[]; best
     const place = belowWords.length ? readCity(belowWords) : undefined;
     found.push({ ...describe(lines, i, place ? i + 1 : i, 0, s), postcode: '', city: place?.city ?? '', province: place?.province });
   });
+  return found;
+}
+
+export function parseLabelText(text: string): { candidates: LabelAddress[]; best?: LabelAddress } {
+  const found = findAddresses(text.split(/\r?\n/).map(clean).filter(Boolean));
 
   // Stessa via letta due volte (blocco grande e riga con il CAP): resta quella più completa.
   const streetKey = (c: LabelAddress) => addressKey({ street: c.street, city: '' }).split('|')[0];
@@ -190,13 +200,13 @@ export function parseLabelText(text: string): { candidates: LabelAddress[]; best
   const candidates = unique
     .map((c, order) => ({ c, order }))
     .sort((a, b) => rank(a.c) - rank(b.c) || a.order - b.order)
-    .map(({ c: { first: _f, last: _l, ...rest } }) => rest);
+    .map(({ c: { first: _f, last: _l, after: _a, ...rest } }) => rest);
   const best = candidates.find((c) => c.role !== 'sender');
   return { candidates, best };
 }
 
 /** Nome, ruolo (destinatario/mittente) e telefono intorno all'indirizzo trovato. */
-function describe(lines: string[], first: number, last: number, blockStart: number, s: { street: string; before: string }) {
+function describe(lines: string[], first: number, last: number, blockStart: number, s: { street: string; before: string; after: string }) {
   let name = readName(s.before);
   let top = first;
   const above = lines[first - 1];
@@ -214,7 +224,34 @@ function describe(lines: string[], first: number, last: number, blockStart: numb
     phone: extractPhone(phoneLines.join(' ')),
     first,
     last,
+    after: s.after,
   };
+}
+
+/**
+ * Foglio con tanti indirizzi (distinta, elenco scritto o stampato): tutti, nell'ordine del foglio, una volta sola.
+ * Città mancante: quella più frequente del foglio; città letta male: agganciata a una città nota del giro.
+ */
+export function parseAddressList(text: string, knownCities: string[] = []): LabelAddress[] {
+  const found = findAddresses(text.split(/\r?\n/).map(clean).filter(Boolean)).sort((a, b) => a.first - b.first);
+  const list = found.map(({ first: _f, last: _l, after, ...a }) => {
+    if (a.city) return a;
+    // "Via Roma 12, Ragusa": la città sta sulla stessa riga, dopo il civico.
+    const place = readCity(after.replace(/^[\s,.;-]+/, '').split(/\s+/).filter(Boolean));
+    return place ? { ...a, ...place } : a;
+  });
+  const counts = new Map<string, number>();
+  list.forEach((a) => a.city && counts.set(a.city, (counts.get(a.city) ?? 0) + 1));
+  const usual = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const seen = new Set<string>();
+  return list
+    .map((a) => ({ ...a, city: a.city ? snapCity(a.city, knownCities) : (usual ?? '') }))
+    .filter((a) => {
+      const key = addressKey({ street: a.street, city: a.city });
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 /** Riga da cercare con il motore indirizzi: "Via Roma 10, 97100 Ragusa RG". */

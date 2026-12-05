@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, ClipboardList, Map } from 'lucide-react';
+import { ChevronRight, ClipboardList, Map, ScanText } from 'lucide-react';
 import { useState } from 'react';
 import { addStopFromSuggestion, changeStopAddress } from '../../../data/manualAdd';
 import { listStops } from '../../../data/repos';
@@ -20,6 +20,8 @@ export function AddressSearch(props: {
   onClose: () => void;
   onPickOnMap: () => void;
   onPaste: () => void;
+  /** Foto di una distinta o di un foglio con tanti indirizzi. */
+  onPhotoList?: () => void;
   /** Se presente, dopo la scelta si apre la scheda della fermata appena aggiunta. */
   onAdded?: (stopId: string) => void;
   /** Apre una fermata già nel giro trovata con la ricerca. */
@@ -74,6 +76,13 @@ export function AddressSearch(props: {
                 <span className="grow">Incolla una lista di indirizzi</span>
                 <ChevronRight size={18} className="chev" aria-hidden="true" />
               </button>
+              {props.onPhotoList && (
+                <button className="row" onClick={props.onPhotoList}>
+                  <span className="detail-icon" aria-hidden="true"><ScanText size={20} /></span>
+                  <span className="grow">Fotografa un elenco di indirizzi</span>
+                  <ChevronRight size={18} className="chev" aria-hidden="true" />
+                </button>
+              )}
             </div>
           )
         }

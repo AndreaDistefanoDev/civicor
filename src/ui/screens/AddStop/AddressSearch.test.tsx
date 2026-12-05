@@ -181,3 +181,10 @@ it('voce: dopo una fermata aggiunta lo dice e si rimette in ascolto da sola', as
   expect(started).toHaveLength(2);
   vi.unstubAllGlobals();
 });
+
+it('"Fotografa un elenco di indirizzi" apre la foto di un elenco', async () => {
+  const onPhotoList = vi.fn();
+  render(<AddressSearch routeId="r1" geocoder={geocoder} onClose={vi.fn()} onPickOnMap={vi.fn()} onPaste={vi.fn()} onPhotoList={onPhotoList} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Fotografa un elenco di indirizzi' }));
+  expect(onPhotoList).toHaveBeenCalled();
+});

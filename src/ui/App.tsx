@@ -23,6 +23,7 @@ import { ScanScreen } from './screens/Scan/ScanScreen';
 import { VerifyScreen } from './screens/Verify/VerifyScreen';
 import { AddressSearch } from './screens/AddStop/AddressSearch';
 import { PasteAddresses } from './screens/AddStop/PasteAddresses';
+import { ListPhoto } from './screens/AddStop/ListPhoto';
 import { PickOnMap } from './screens/AddStop/PickOnMap';
 import { VoiceInput } from './screens/AddStop/VoiceInput';
 import { cleanupExpiredRoutes } from '../data/retentionStore';
@@ -191,11 +192,15 @@ export default function App() {
           onClose={closeScreen}
           onPickOnMap={() => openScreen('pickOnMap', { routeId: screen.params!.routeId })}
           onPaste={() => openScreen('paste', { routeId: screen.params!.routeId })}
+          onPhotoList={() => openScreen('listPhoto', { routeId: screen.params!.routeId })}
           onOpenStop={(stopId) => openScreen('stopDetail', { stopId })}
           onAdded={
             screen.params.stopId ? undefined : (stopId) => openScreen('stopDetail', { stopId, fromSearch: screen.params!.routeId })
           }
         />
+      )}
+      {screen?.name === 'listPhoto' && screen.params?.routeId && (
+        <ListPhoto routeId={screen.params.routeId} geocoder={geocoder} onDone={() => openScreen('verify', { routeId: screen.params!.routeId })} onClose={closeScreen} />
       )}
       {screen?.name === 'paste' && screen.params?.routeId && (
         <PasteAddresses routeId={screen.params.routeId} geocoder={geocoder} onDone={() => openScreen('verify', { routeId: screen.params!.routeId })} onClose={closeScreen} />

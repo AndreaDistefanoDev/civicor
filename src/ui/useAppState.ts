@@ -14,6 +14,7 @@ export type ScreenName =
   | 'verify'
   | 'search'
   | 'paste'
+  | 'listPhoto'
   | 'voice'
   | 'pickOnMap'
   | 'stats'

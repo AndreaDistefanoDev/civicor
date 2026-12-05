@@ -7,6 +7,7 @@ export function RouteMenu(props: {
   status: RouteStatus;
   onCopyStops: () => void;
   onSelectStops: () => void;
+  onPhotoList: () => void;
   onSkip: () => void;
   onReoptimize: () => void;
   onResetIds: () => void;
@@ -19,6 +20,7 @@ export function RouteMenu(props: {
     { label: 'Dettagli del percorso', onSelect: props.onRouteDetails },
     { label: 'Seleziona fermate', onSelect: props.onSelectStops },
     { label: 'Copia fermate…', onSelect: props.onCopyStops },
+    { label: 'Foto di un elenco…', onSelect: props.onPhotoList },
     ...(planning
       ? [{ label: 'Salta ottimizzazione', onSelect: props.onSkip }]
       : [

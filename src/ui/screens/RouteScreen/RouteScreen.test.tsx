@@ -166,3 +166,10 @@ it('menu ⋮ → "Seleziona fermate": si scelgono dall\'elenco e "Modifica" apre
   await userEvent.click(screen.getByRole('button', { name: 'Esci dalla selezione' }));
   expect(screen.queryByText('2 fermate selezionate')).toBeNull();
 });
+
+it('percorso vuoto: "Fotografa un elenco di indirizzi" apre la foto di un elenco', async () => {
+  const route = await createRoute({ date: '2026-10-20' });
+  const app = renderScreen(route.id);
+  await userEvent.click(await screen.findByRole('button', { name: 'Fotografa un elenco di indirizzi' }));
+  expect(app.openScreen).toHaveBeenCalledWith('listPhoto', { routeId: route.id });
+});
