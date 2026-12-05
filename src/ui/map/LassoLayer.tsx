@@ -8,7 +8,12 @@ const MIN_STEP = 4;
  * Velo sopra la mappa per cerchiare una zona col dito. Mentre è attivo la mappa non si sposta:
  * il tratto viene disegnato e, alzando il dito, convertito in coordinate.
  */
-export function LassoLayer(props: { toLatLng: (x: number, y: number) => LatLng | undefined; onDraw: (polygon: LatLng[]) => void }) {
+export function LassoLayer(props: {
+  toLatLng: (x: number, y: number) => LatLng | undefined;
+  onDraw: (polygon: LatLng[]) => void;
+  /** Tocco senza trascinare sopra un segnaposto (selezione di fermate). */
+  onTapStop?: (id: string) => void;
+}) {
   const [path, setPath] = useState<Array<[number, number]>>([]);
   const drawing = useRef(false);
   const points = useRef<Array<[number, number]>>([]);
@@ -20,7 +25,11 @@ export function LassoLayer(props: { toLatLng: (x: number, y: number) => LatLng |
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     drawing.current = true;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Puntatore già sparito (tocco brevissimo): il tratto funziona anche senza cattura.
+    }
     points.current = [local(e)];
     setPath(points.current);
   };
@@ -32,13 +41,23 @@ export function LassoLayer(props: { toLatLng: (x: number, y: number) => LatLng |
     points.current = [...points.current, p];
     setPath(points.current);
   };
-  const up = () => {
+  const up = (e: PointerEvent<HTMLDivElement>) => {
     if (!drawing.current) return;
     drawing.current = false;
     const pts = points.current;
     points.current = [];
     setPath([]);
-    if (pts.length < 3) return;
+    if (pts.length < 3) {
+      // Il velo copre i segnaposti: il tocco si gira a quello che sta sotto il dito.
+      if (props.onTapStop) {
+        const pin = document
+          .elementsFromPoint(e.clientX, e.clientY)
+          .map((el) => el.closest<HTMLElement>('[data-stop-id]'))
+          .find((el) => !!el);
+        if (pin?.dataset.stopId) props.onTapStop(pin.dataset.stopId);
+      }
+      return;
+    }
     const polygon = pts.map(([x, y]) => props.toLatLng(x, y)).filter((p): p is LatLng => !!p);
     if (polygon.length >= 3) props.onDraw(polygon);
   };

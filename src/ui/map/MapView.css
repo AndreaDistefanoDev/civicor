@@ -87,3 +87,7 @@
   /* In alto a sinistra del contorno: non copre il segnaposto più in alto. */
   transform: translate(-85%, -2px);
 }
+
+/* Fermata scelta per "Modifica N fermate": piena di verde con il numero bianco, sopra le altre. */
+.stop-pin.picked { --pin: var(--ok); --pin-bg: var(--ok); --pin-ink: #fff; z-index: 2; }
+:root[data-theme='dark'] .stop-pin.picked { --pin: var(--ok); --pin-bg: var(--ok); --pin-ink: #0d1a1f; }

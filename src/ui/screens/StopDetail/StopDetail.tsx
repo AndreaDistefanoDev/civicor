@@ -16,7 +16,8 @@ import './StopDetail.css';
 
 type Sheet = 'window' | 'service' | 'findPackage' | 'remove' | null;
 
-function Segmented<T extends string>(props: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; label: string }) {
+/** Scelta a pulsanti. Senza valore (fermate diverse tra loro) nessun pulsante è acceso. */
+export function Segmented<T extends string>(props: { value: T | undefined; options: Array<[T, string]>; onChange: (v: T) => void; label: string }) {
   return (
     <div className="segmented" role="group" aria-label={props.label}>
       {props.options.map(([v, text]) => (
@@ -28,7 +29,7 @@ function Segmented<T extends string>(props: { value: T; options: Array<[T, strin
   );
 }
 
-function Row(props: { icon?: ReactNode; label: string; value?: ReactNode; onClick?: () => void; children?: ReactNode }) {
+export function Row(props: { icon?: ReactNode; label: string; value?: ReactNode; onClick?: () => void; children?: ReactNode }) {
   const content = (
     <>
       {props.icon && <span className="detail-icon" aria-hidden="true">{props.icon}</span>}

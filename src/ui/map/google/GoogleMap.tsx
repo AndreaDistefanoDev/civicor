@@ -120,7 +120,7 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
     const colors = new Map(props.stopTypes?.map((t) => [t.id, t.color]));
     const located = drawOrder(props.stops, props.selectedStopId);
     markers.current = located.map((s, i) => {
-      const content = stopMarker(s, colors.get(s.stopTypeId) ?? PIN_COLOR, s.id === props.selectedStopId);
+      const content = stopMarker(s, colors.get(s.stopTypeId) ?? PIN_COLOR, s.id === props.selectedStopId, !!props.pickedIds?.has(s.id));
       content.addEventListener('click', (e) => {
         e.stopPropagation();
         latest.current.onSelectStop?.(s.id);
@@ -132,7 +132,7 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
       fitAll();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.stops, props.stopTypes, props.selectedStopId, ready]);
+  }, [props.stops, props.stopTypes, props.selectedStopId, props.pickedIds, ready]);
 
   // Punto trascinabile (verifica indirizzi) e posizione dell'utente.
   useEffect(() => {
@@ -180,7 +180,7 @@ export function GoogleMap(props: MapImplProps & { apiKey: string; onAuthFailure:
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
-      {props.lasso && <LassoLayer toLatLng={toLatLng} onDraw={props.lasso.onDraw} />}
+      {props.lasso && <LassoLayer toLatLng={toLatLng} onDraw={props.lasso.onDraw} onTapStop={props.lasso.onTapStop} />}
       <FinishTime time={props.finishTime} />
       <MapButtons flat={props.flat} bottomInset={props.bottomInset} satellite={props.satellite} onToggleSatellite={props.onToggleSatellite} mode={props.mode} onCenter={centerOnMe} onFit={fitAll} onToggleMode={props.onToggleMode} />
     </div>

@@ -147,3 +147,22 @@ it('Perfeziona → "Togli le zone" compare solo con zone salvate e le toglie', a
   await userEvent.click(screen.getByRole('button', { name: /Togli le zone/ }));
   await waitFor(async () => expect((await db.stops.get('a'))?.zone).toBeUndefined());
 });
+
+it('menu ⋮ → "Seleziona fermate": si scelgono dall\'elenco e "Modifica" apre il foglio', async () => {
+  const route = await createRoute({ date: '2026-10-20' });
+  await putStop(makeStop({ id: 'a', routeId: route.id, address: { street: 'Via Uno, 1', city: 'Ragusa' } }));
+  await putStop(makeStop({ id: 'b', routeId: route.id, originalIndex: 1, address: { street: 'Via Due, 2', city: 'Ragusa' } }));
+  const app = renderScreen(route.id);
+  await userEvent.click(await screen.findByRole('button', { name: 'Altre azioni del percorso' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Seleziona fermate' }));
+  expect(screen.getByText('Tocca le fermate o cerchiale sulla mappa')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /Via Uno, 1/ }));
+  await userEvent.click(screen.getByRole('button', { name: /Via Due, 2/ }));
+  expect(screen.getByText('2 fermate selezionate')).toBeInTheDocument();
+  expect(app.openScreen).not.toHaveBeenCalledWith('stopDetail', expect.anything());
+  await userEvent.click(screen.getByRole('button', { name: 'Modifica' }));
+  expect(await screen.findByRole('dialog', { name: 'Modifica 2 fermate' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Esci dalla selezione' }));
+  expect(screen.queryByText('2 fermate selezionate')).toBeNull();
+});

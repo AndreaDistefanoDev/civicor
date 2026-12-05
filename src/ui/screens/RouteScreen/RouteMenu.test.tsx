@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouteMenu } from './RouteMenu';
 
-const handlers = { onCopyStops: vi.fn(), onSkip: vi.fn(), onReoptimize: vi.fn(), onResetIds: vi.fn(), onDeleteAll: vi.fn(), onRouteDetails: vi.fn() };
+const handlers = { onCopyStops: vi.fn(), onSelectStops: vi.fn(), onSkip: vi.fn(), onReoptimize: vi.fn(), onResetIds: vi.fn(), onDeleteAll: vi.fn(), onRouteDetails: vi.fn() };
 
 it('prima dell\'ottimizzazione: "Salta ottimizzazione", non "Riottimizza percorso…"', async () => {
   render(<RouteMenu status="planning" {...handlers} />);

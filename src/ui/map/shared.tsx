@@ -18,7 +18,9 @@ export interface MapViewProps {
   /** Zone disegnate con "Perfeziona": contorno e numero. */
   zones?: Array<{ n: number; points: LatLng[] }>;
   /** Se c'è, un dito sulla mappa disegna una zona invece di spostarla. */
-  lasso?: { onDraw: (polygon: LatLng[]) => void };
+  lasso?: { onDraw: (polygon: LatLng[]) => void; onTapStop?: (id: string) => void };
+  /** Fermate scelte per la modifica di più fermate insieme: segnaposto evidenziato. */
+  pickedIds?: ReadonlySet<string>;
   /** Sempre in 2D (per disegnare le zone la mappa non va inclinata). */
   flat?: boolean;
 }

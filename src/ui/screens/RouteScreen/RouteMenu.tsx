@@ -6,6 +6,7 @@ import { Menu } from '../../common/ui';
 export function RouteMenu(props: {
   status: RouteStatus;
   onCopyStops: () => void;
+  onSelectStops: () => void;
   onSkip: () => void;
   onReoptimize: () => void;
   onResetIds: () => void;
@@ -16,6 +17,7 @@ export function RouteMenu(props: {
   const planning = props.status === 'planning';
   const items = [
     { label: 'Dettagli del percorso', onSelect: props.onRouteDetails },
+    { label: 'Seleziona fermate', onSelect: props.onSelectStops },
     { label: 'Copia fermate…', onSelect: props.onCopyStops },
     ...(planning
       ? [{ label: 'Salta ottimizzazione', onSelect: props.onSkip }]

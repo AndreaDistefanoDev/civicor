@@ -1,15 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Coffee, CopyPlus, Flag, House, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, type LucideIcon } from 'lucide-react';
+import { Coffee, CopyPlus, Flag, House, LassoSelect, Map as MapIcon, MapPinPlus, Menu, Mic, ScanLine, Share2, Truck, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { applyAddedStops, discardAddedStops } from '../../../data/addedStops';
 import { nextStop } from '../../../data/outcomes';
 import { clearZones, optimizeRoute, resetDisplayIds, reverseRoute, saveZones, skipOptimization, type OptimizeStep } from '../../../data/optimizeRoute';
-import { zoneHulls } from '../../../domain/route/zones';
+import { pointInPolygon, zoneHulls } from '../../../domain/route/zones';
 import { deleteStops, getRoute, getSettings, listStops, listStopTypes, updateRoute } from '../../../data/repos';
 import { unlockAudio } from '../../../device/feedback';
 import { useWakeLock } from '../../../device/wakeLock';
 import { routeShareText } from '../../../domain/share/routeText';
-import type { Route } from '../../../domain/types';
+import type { LatLng, Route } from '../../../domain/types';
 import { geocodeQueue, optimizeDeps } from '../../appServices';
 import { GeocodeStatusBar } from '../../common/GeocodeStatus';
 import { ConfirmDialog, PickerSheet } from '../../common/ui';
@@ -21,12 +21,13 @@ import { Guidance } from './Guidance';
 import { OptimizingModal } from './OptimizingModal';
 import { RouteMenu } from './RouteMenu';
 import { ZoneEditor } from './ZoneEditor';
+import { BulkEditSheet } from './BulkEditSheet';
 import { listSourceRoutes } from '../../../data/copyStops';
 import { SearchBar } from './SearchBar';
 import { StopList } from './StopList';
 import './RouteScreen.css';
 
-type Dialog = 'refine' | 'invert' | 'zones' | 'deleteAll' | 'apply' | 'discard' | null;
+type Dialog = 'refine' | 'invert' | 'zones' | 'deleteAll' | 'apply' | 'discard' | 'bulkEdit' | null;
 
 function startText(r: Route) {
   return r.settings.start.mode === 'current'
@@ -87,6 +88,9 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   const [dialog, setDialog] = useState<Dialog>(null);
   // Durante il giro il pannello mostra solo la fermata attuale; con la X si torna all'elenco.
   const [cardView, setCardView] = useState(true);
+  // "Seleziona fermate": le fermate scelte (undefined quando non si sta selezionando).
+  const [picked, setPicked] = useState<ReadonlySet<string>>();
+  const [lassoOn, setLassoOn] = useState(false);
 
   // Riprende la ricerca delle posizioni rimaste in sospeso: all'apertura (es. dopo un ricaricamento)
   // e ogni volta che cambiano le chiavi o il motore di ricerca indirizzi.
@@ -107,6 +111,25 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
   }, [stops]);
 
   if (!route || !stops) return null;
+  const selecting = picked !== undefined;
+  const togglePick = (id: string) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  // Il lazo aggiunge alla selezione le fermate che racchiude.
+  const pickInside = (polygon: LatLng[]) =>
+    setPicked((cur) => new Set([...(cur ?? []), ...stops.filter((s) => s.location && pointInPolygon(s.location, polygon)).map((s) => s.id)]));
+  const startSelecting = () => {
+    setPicked(new Set());
+    setLassoOn(false);
+  };
+  const stopSelecting = () => {
+    setPicked(undefined);
+    setLassoOn(false);
+  };
   const empty = stops.length === 0;
   // Fermate aggiunte a un percorso già ottimizzato: aspettano "Applica modifiche".
   const added = route.status === 'planning' ? [] : stops.filter((s) => s.sequence === undefined);
@@ -157,155 +180,203 @@ export function RouteScreen(props: { routeId: string; theme: 'dark' | 'light' })
         bottomInset={sheetHeight(app.sheet)}
         selectedStopId={route.status === 'in_progress' ? nextStop(stops)?.id : undefined}
         finishTime={route.status === 'in_progress' ? route.totals?.endTime : undefined}
-        zones={zoneShapes}
-        onSelectStop={openStop}
+        zones={selecting ? undefined : zoneShapes}
+        pickedIds={picked}
+        lasso={selecting && lassoOn ? { onDraw: pickInside, onTapStop: togglePick } : undefined}
+        onSelectStop={selecting ? togglePick : openStop}
       />
+      {selecting && (
+        <button className="select-lasso-btn" aria-pressed={lassoOn} onClick={() => setLassoOn(!lassoOn)}>
+          <LassoSelect size={18} aria-hidden="true" />
+          {lassoOn ? 'Cerchia le fermate col dito' : 'Cerchia sulla mappa'}
+        </button>
+      )}
       <button className="icon-btn floating menu-btn" aria-label="Menu" onClick={() => app.openScreen('drawer')}>
         <Menu size={20} aria-hidden="true" />
       </button>
       <BottomSheet snap={app.sheet} onSnapChange={app.setSheet}>
-        {!guiding && (
-          <SearchBar
-            onSearch={() => app.openScreen('search', { routeId: route.id })}
-            onScan={scan}
-            onVoice={() => app.openScreen('voice', { routeId: route.id })}
-          />
-        )}
-        {!guiding && (
-        <div className="route-head">
-          <div className="grow">
-            {!empty && <div className="route-meta">{routeMeta(route, stops.length)}</div>}
-            <h2 className="route-name">{route.name}</h2>
-          </div>
-          {!empty && (
-            <RouteMenu
-              status={route.status}
-              onRouteDetails={openDetails}
-              onCopyStops={copyStops}
-              onSkip={() => void skipOptimization(route.id)}
-              onReoptimize={optimize}
-              onResetIds={() => void resetDisplayIds(route.id)}
-              onDeleteAll={() => setDialog('deleteAll')}
+        {selecting ? (
+          <>
+            <div className="select-head">
+              <div className="grow">
+                <h2 className="select-title">
+                  {picked.size === 0 ? 'Seleziona fermate' : `${picked.size} ${picked.size === 1 ? 'fermata selezionata' : 'fermate selezionate'}`}
+                </h2>
+                {picked.size === 0 && <div className="select-sub">Tocca le fermate o cerchiale sulla mappa</div>}
+              </div>
+              <button className="icon-btn" aria-label="Esci dalla selezione" onClick={stopSelecting}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="select-all">
+              <button className="link-btn" onClick={() => setPicked(new Set(picked.size < stops.length ? stops.map((s) => s.id) : []))}>
+                {picked.size < stops.length ? 'Seleziona tutte' : 'Deseleziona tutte'}
+              </button>
+            </div>
+            <StopList stops={stops} onOpen={togglePick} picked={picked} />
+            <div className="sheet-actions">
+              <button className="btn-primary" disabled={picked.size === 0} onClick={() => setDialog('bulkEdit')}>
+                Modifica
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+          {!guiding && (
+            <SearchBar
+              onSearch={() => app.openScreen('search', { routeId: route.id })}
+              onScan={scan}
+              onVoice={() => app.openScreen('voice', { routeId: route.id })}
             />
           )}
-        </div>
-        )}
-        {!guiding && !pendingChanges && (route.status === 'confirmed' || route.status === 'in_progress') && (
-          <div className="route-chips">
-            <button className="chip-btn" onClick={() => void share()}>
-              <Share2 size={16} aria-hidden="true" />
-              Condividi percorso
-            </button>
-            <button className="chip-btn" onClick={() => app.openScreen('loadVehicle', { routeId: route.id })}>
-              <Truck size={16} aria-hidden="true" />
-              Carica veicolo
-            </button>
-          </div>
-        )}
-
-        <GeocodeStatusBar onOpenSettings={() => app.openScreen('settings')} />
-        {notice === 'missing' && missingCount > 0 && (
-          <div className="missing-notice" role="alert">
-            <span>{missingCount} fermate senza posizione</span>
-            <button className="link-btn" onClick={() => app.openScreen('verify', { routeId: route.id })}>
-              Verifica ora
-            </button>
-          </div>
-        )}
-        {notice === 'pending' && searchingCount > 0 && (
-          <div className="missing-notice" role="alert">
-            <span>{searchingCount} fermate ancora in ricerca della posizione</span>
-          </div>
-        )}
-
-        {empty && (
-          <div className="route-empty">
-            <MapPinPlus size={30} className="route-empty-icon" aria-hidden="true" />
-            <p>Aggiungi le prime fermate e inizia a creare un percorso</p>
-            <div className="add-tiles">
-              <button className="add-tile" onClick={() => app.openScreen('pickOnMap', { routeId: route.id })}>
-                <MapIcon size={22} aria-hidden="true" />
-                Mappa
-              </button>
-              <button className="add-tile" onClick={scan}>
-                <ScanLine size={22} aria-hidden="true" />
-                Scansiona
-              </button>
-              <button className="add-tile" onClick={() => app.openScreen('voice', { routeId: route.id })}>
-                <Mic size={22} aria-hidden="true" />
-                Voce
-              </button>
+          {!guiding && (
+          <div className="route-head">
+            <div className="grow">
+              {!empty && <div className="route-meta">{routeMeta(route, stops.length)}</div>}
+              <h2 className="route-name">{route.name}</h2>
             </div>
-            {hasPastStops && (
-              <button className="link-btn route-empty-copy" onClick={copyStops}>
-                <CopyPlus size={18} aria-hidden="true" />
-                Copia le fermate da un percorso precedente
-              </button>
+            {!empty && (
+              <RouteMenu
+                status={route.status}
+                onRouteDetails={openDetails}
+                onCopyStops={copyStops}
+                onSelectStops={startSelecting}
+                onSkip={() => void skipOptimization(route.id)}
+                onReoptimize={optimize}
+                onResetIds={() => void resetDisplayIds(route.id)}
+                onDeleteAll={() => setDialog('deleteAll')}
+              />
             )}
           </div>
-        )}
-
-        {pendingChanges && (
-          <>
-            <div className="section-title">Fermate aggiunte</div>
-            <StopList stops={added} onOpen={openStop} />
-            <div className="section-title">Percorso esistente</div>
-            <StopList stops={stops.filter((s) => s.sequence !== undefined)} onOpen={openStop} />
-            <div className="sheet-actions two">
-              <button className="btn-secondary" onClick={() => setDialog('discard')}>
-                Elimina
+          )}
+          {!guiding && !pendingChanges && (route.status === 'confirmed' || route.status === 'in_progress') && (
+            <div className="route-chips">
+              <button className="chip-btn" onClick={() => void share()}>
+                <Share2 size={16} aria-hidden="true" />
+                Condividi percorso
               </button>
-              <button className="btn-primary" onClick={() => setDialog('apply')}>
-                Applica modifiche ({added.length})
+              <button className="chip-btn" onClick={() => app.openScreen('loadVehicle', { routeId: route.id })}>
+                <Truck size={16} aria-hidden="true" />
+                Carica veicolo
               </button>
             </div>
-          </>
-        )}
+          )}
 
-        {!empty && !pendingChanges && route.status === 'planning' && (
-          <>
-            <div className="section-title">Impostazione percorso</div>
-            <TimelineRow icon={House} {...startText(route)} onClick={openDetails} />
-            <TimelineRow icon={Flag} {...endText(route)} onClick={openDetails} />
-            <div className="section-title">Fermate aggiunte</div>
-            <StopList stops={stops} onOpen={openStop} />
-            <div className="sheet-actions">
-              <button className="btn-primary" onClick={optimize}>
-                Ottimizza percorso
+          <GeocodeStatusBar onOpenSettings={() => app.openScreen('settings')} />
+          {notice === 'missing' && missingCount > 0 && (
+            <div className="missing-notice" role="alert">
+              <span>{missingCount} fermate senza posizione</span>
+              <button className="link-btn" onClick={() => app.openScreen('verify', { routeId: route.id })}>
+                Verifica ora
               </button>
             </div>
-          </>
-        )}
-
-        {!empty && !pendingChanges && route.status === 'optimized' && (
-          <>
-            <TimelineRow icon={Coffee} {...breakText(route)} onClick={openDetails} />
-            <TimelineRow icon={House} title="Posizione iniziale" sub={startText(route).sub} onClick={openDetails} />
-            <StopList stops={stops} onOpen={openStop} />
-            <TimelineRow icon={Flag} {...endText(route)} time={route.totals?.endTime} onClick={openDetails} />
-            <div className="sheet-actions three">
-              {route.totals && <span className="route-duration num">{formatDuration(route.totals.minutes)}</span>}
-              <button className="btn-secondary" onClick={() => setDialog('refine')}>
-                Perfeziona
-              </button>
-              <button className="btn-primary" onClick={() => void updateRoute(route.id, { status: 'confirmed' })}>
-                Conferma il percorso
-              </button>
+          )}
+          {notice === 'pending' && searchingCount > 0 && (
+            <div className="missing-notice" role="alert">
+              <span>{searchingCount} fermate ancora in ricerca della posizione</span>
             </div>
-          </>
-        )}
+          )}
 
-        {!empty && !pendingChanges && route.status !== 'planning' && route.status !== 'optimized' && (
-          <Guidance
-            route={route}
-            stops={stops}
-            view={guiding ? 'card' : 'list'}
-            onCloseCard={() => setCardView(false)}
-            onShowCard={route.status === 'in_progress' && nextStop(stops) ? () => setCardView(true) : undefined}
-          />
+          {empty && (
+            <div className="route-empty">
+              <MapPinPlus size={30} className="route-empty-icon" aria-hidden="true" />
+              <p>Aggiungi le prime fermate e inizia a creare un percorso</p>
+              <div className="add-tiles">
+                <button className="add-tile" onClick={() => app.openScreen('pickOnMap', { routeId: route.id })}>
+                  <MapIcon size={22} aria-hidden="true" />
+                  Mappa
+                </button>
+                <button className="add-tile" onClick={scan}>
+                  <ScanLine size={22} aria-hidden="true" />
+                  Scansiona
+                </button>
+                <button className="add-tile" onClick={() => app.openScreen('voice', { routeId: route.id })}>
+                  <Mic size={22} aria-hidden="true" />
+                  Voce
+                </button>
+              </div>
+              {hasPastStops && (
+                <button className="link-btn route-empty-copy" onClick={copyStops}>
+                  <CopyPlus size={18} aria-hidden="true" />
+                  Copia le fermate da un percorso precedente
+                </button>
+              )}
+            </div>
+          )}
+
+          {pendingChanges && (
+            <>
+              <div className="section-title">Fermate aggiunte</div>
+              <StopList stops={added} onOpen={openStop} />
+              <div className="section-title">Percorso esistente</div>
+              <StopList stops={stops.filter((s) => s.sequence !== undefined)} onOpen={openStop} />
+              <div className="sheet-actions two">
+                <button className="btn-secondary" onClick={() => setDialog('discard')}>
+                  Elimina
+                </button>
+                <button className="btn-primary" onClick={() => setDialog('apply')}>
+                  Applica modifiche ({added.length})
+                </button>
+              </div>
+            </>
+          )}
+
+          {!empty && !pendingChanges && route.status === 'planning' && (
+            <>
+              <div className="section-title">Impostazione percorso</div>
+              <TimelineRow icon={House} {...startText(route)} onClick={openDetails} />
+              <TimelineRow icon={Flag} {...endText(route)} onClick={openDetails} />
+              <div className="section-title">Fermate aggiunte</div>
+              <StopList stops={stops} onOpen={openStop} />
+              <div className="sheet-actions">
+                <button className="btn-primary" onClick={optimize}>
+                  Ottimizza percorso
+                </button>
+              </div>
+            </>
+          )}
+
+          {!empty && !pendingChanges && route.status === 'optimized' && (
+            <>
+              <TimelineRow icon={Coffee} {...breakText(route)} onClick={openDetails} />
+              <TimelineRow icon={House} title="Posizione iniziale" sub={startText(route).sub} onClick={openDetails} />
+              <StopList stops={stops} onOpen={openStop} />
+              <TimelineRow icon={Flag} {...endText(route)} time={route.totals?.endTime} onClick={openDetails} />
+              <div className="sheet-actions three">
+                {route.totals && <span className="route-duration num">{formatDuration(route.totals.minutes)}</span>}
+                <button className="btn-secondary" onClick={() => setDialog('refine')}>
+                  Perfeziona
+                </button>
+                <button className="btn-primary" onClick={() => void updateRoute(route.id, { status: 'confirmed' })}>
+                  Conferma il percorso
+                </button>
+              </div>
+            </>
+          )}
+
+          {!empty && !pendingChanges && route.status !== 'planning' && route.status !== 'optimized' && (
+            <Guidance
+              route={route}
+              stops={stops}
+              view={guiding ? 'card' : 'list'}
+              onCloseCard={() => setCardView(false)}
+              onShowCard={route.status === 'in_progress' && nextStop(stops) ? () => setCardView(true) : undefined}
+            />
+          )}
+          </>
         )}
       </BottomSheet>
 
+      {dialog === 'bulkEdit' && picked && (
+        <BulkEditSheet
+          stops={stops.filter((s) => picked.has(s.id))}
+          onCancel={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            stopSelecting();
+          }}
+        />
+      )}
       {dialog === 'zones' && (
         <ZoneEditor
           stops={stops}

@@ -14,17 +14,19 @@ const PLUS =
  * Fermata chiusa (riuscita o no): stessa goccia e stesso numero, ma "spenta" in grigio.
  * La goccia ruota dentro il bottone: il bottone lo sposta MapLibre e non va trasformato.
  */
-export function stopMarker(stop: Stop, color: string, current: boolean): HTMLElement {
+export function stopMarker(stop: Stop, color: string, current: boolean, picked = false): HTMLElement {
   const el = document.createElement('button');
+  el.dataset.stopId = stop.id;
   const closed = stop.outcome !== 'pending';
   const uncertain = !closed && (stop.geoStatus === 'uncertain' || stop.geoStatus === 'failed');
   // Percorso non ancora ottimizzato: le fermate non hanno un ordine, il segnaposto mostra un "+".
   const fresh = !closed && !current && !uncertain && stop.sequence === undefined;
-  el.className = `stop-pin${current && !closed ? ' current' : ''}${closed ? ' off' : ''}${uncertain ? ' uncertain' : ''}${fresh ? ' new' : ''}`;
+  el.className = `stop-pin${current && !closed ? ' current' : ''}${closed ? ' off' : ''}${uncertain ? ' uncertain' : ''}${fresh ? ' new' : ''}${picked ? ' picked' : ''}`;
   // Il colore standard lo sceglie il tema (più chiaro sulla mappa scura); i tipi personalizzati usano il loro.
   if (!closed && !uncertain && color !== PIN_COLOR) el.style.setProperty('--pin', color);
   const state = closed ? `, ${stop.outcome === 'done' ? 'effettuata' : 'non riuscita'}` : '';
   el.setAttribute('aria-label', `Fermata ${stop.displayId}${state}: ${stop.address.street}`);
+  if (picked) el.setAttribute('aria-pressed', 'true');
   const head = document.createElement('span');
   head.className = 'stop-pin-head';
   const num = document.createElement('span');

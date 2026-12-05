@@ -26,3 +26,18 @@ it('un tocco senza tracciare non disegna nulla', () => {
   fireEvent.pointerUp(layer, { clientX: 10, clientY: 10, pointerId: 1 });
   expect(onDraw).not.toHaveBeenCalled();
 });
+
+it('un tocco su un segnaposto lo sceglie (selezione di fermate)', () => {
+  const onTapStop = vi.fn();
+  const pin = document.createElement('button');
+  pin.dataset.stopId = 's7';
+  const inner = document.createElement('span');
+  pin.append(inner);
+  document.body.append(pin);
+  document.elementsFromPoint = vi.fn(() => [screen.getByLabelText('Disegna una zona sulla mappa'), inner]);
+  render(<LassoLayer toLatLng={toLatLng} onDraw={() => {}} onTapStop={onTapStop} />);
+  const layer = screen.getAllByLabelText('Disegna una zona sulla mappa')[0];
+  fireEvent.pointerDown(layer, { clientX: 10, clientY: 10, pointerId: 1 });
+  fireEvent.pointerUp(layer, { clientX: 10, clientY: 10, pointerId: 1 });
+  expect(onTapStop).toHaveBeenCalledWith('s7');
+});
